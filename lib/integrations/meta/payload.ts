@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { eventoNoWhatsapp } from "@/lib/domain/meta-conversao";
+import { chaveDeTelefone } from "@/lib/domain/telefone";
 
 // Montagem PURA do evento da Conversions API (zero I/O), testavel sem rede.
 // Quem envia e capi.ts; quem decide SE envia e o job (conversao-meta.ts).
@@ -25,6 +26,22 @@ export type ModoUserData = "ctwa_apenas" | "telefone_hasheado";
 export function hashTelefoneParaMeta(phoneE164: string): string {
   const digitos = phoneE164.replace(/\D/g, "");
   return createHash("sha256").update(digitos).digest("hex");
+}
+
+/**
+ * Os hashes que vao no ph. O WhatsApp entrega o celular de muitos DDDs SEM o
+ * nono digito (+558599990000) e e assim que o contato fica gravado; na conta
+ * da pessoa no Facebook e no Instagram o numero tem o 9. So com a forma
+ * gravada, o evento saia aceito e nao casava com ninguem (revisao de
+ * 30/11/2026). Vao as duas formas, a com o 9 primeiro; a Meta casa por
+ * qualquer uma. Numero que ja tem o 9, fixo e estrangeiro: um hash so.
+ */
+export function hashesDoTelefoneParaMeta(phoneE164: string): string[] {
+  return [
+    ...new Set(
+      [chaveDeTelefone(phoneE164), phoneE164].map(hashTelefoneParaMeta),
+    ),
+  ];
 }
 
 /**
@@ -96,7 +113,7 @@ export type EventoMontado =
 export function montarEventoCapi(entrada: EntradaDoEvento): EventoMontado {
   const ph =
     entrada.modo === "telefone_hasheado" && entrada.phoneE164
-      ? [hashTelefoneParaMeta(entrada.phoneE164)]
+      ? hashesDoTelefoneParaMeta(entrada.phoneE164)
       : undefined;
 
   const base = {

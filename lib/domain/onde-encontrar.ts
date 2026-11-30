@@ -142,6 +142,10 @@ export const ONDE_ENCONTRAR = {
     passos: [
       // O arquivo leva a CHAVE da etapa, nao o nome da tela (etapa renomeada
       // mantem a chave): a agencia copia o nome do proprio arquivo.
+      // So etapa com evento no passo 3 gera conversao (o gatilho do funil
+      // exige o evento); sem isto a clinica que so anuncia no Google baixava
+      // um arquivo vazio (revisao de 30/11/2026).
+      "No Conduzza, em Conversões por etapa (passo 3), escolha um evento para a etapa que conta como venda. Só as etapas com evento entram no arquivo, e só de quem chegar nelas depois disso.",
       "No Conduzza, em Resultados, use Exportar e escolha Conversões para o Google Ads (CSV).",
       "Abra o arquivo e veja a coluna Conversion Name: é o nome de cada conversão (por exemplo, compareceu).",
       "No Google Ads, em Metas, crie uma ação de conversão off-line para cada nome dessa coluna, escrito igual.",

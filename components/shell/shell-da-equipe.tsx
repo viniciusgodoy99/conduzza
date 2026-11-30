@@ -98,6 +98,7 @@ function RodapeDaEquipe({
   nome: string;
   recolhido: boolean;
 }) {
+  const [dicaAberta, setDicaAberta] = useState(false);
   return (
     <div className="shrink-0 border-t border-sidebar-border p-2 rail-aberto:p-3">
       <div className="flex flex-col items-center gap-1 rail-aberto:flex-row rail-aberto:gap-[9px]">
@@ -115,7 +116,7 @@ function RodapeDaEquipe({
           </span>
         </div>
         <form action={signOutAction}>
-          <Tooltip open={recolhido ? undefined : false}>
+          <Tooltip open={recolhido && dicaAberta} onOpenChange={setDicaAberta}>
             <TooltipTrigger asChild>
               <button
                 type="submit"

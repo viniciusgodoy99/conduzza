@@ -206,6 +206,9 @@ export function ItemDoMenu({
   recolhido: boolean;
   aoNavegar?: () => void;
 }) {
+  // Sempre controlada: trocar entre undefined e false quando o rail abre ou
+  // fecha fazia o React avisar em toda tela (13 itens).
+  const [dicaAberta, setDicaAberta] = useState(false);
   const Icone = item.icon;
   const descricoes = item.badge ? DESCRICAO_DO_CONTADOR[item.badge] : null;
   const link = (
@@ -247,7 +250,7 @@ export function ItemDoMenu({
   // ids que motivou olhar aqui vinha do Segment Explorer do Next em dev,
   // desligado em next.config.ts; ver o comentario la.)
   return (
-    <Tooltip open={recolhido ? undefined : false}>
+    <Tooltip open={recolhido && dicaAberta} onOpenChange={setDicaAberta}>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
       <TooltipContent side="right" sideOffset={8}>
         {/* [AG6 urgência] Com urgentes, o rotulo e os dois numeros. */}

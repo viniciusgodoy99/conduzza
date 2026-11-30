@@ -39,6 +39,25 @@ describe("repescarConversoesDaMeta", () => {
       ["erro.is.null,erro.neq.payload_recusado"],
     ]);
 
+    // Descarte por configuracao (jeito de enviar, conta do WhatsApp
+    // Business, envio sem identificador) tambem volta (30/11/2026).
+    const [voltarDescarte] = falso.tabelas.filter(
+      (c) =>
+        c.tabela === "conversion_event" &&
+        argsDe(c, "eq").some(
+          ([col, valor]) => col === "status" && valor === "descartado",
+        ),
+    );
+    expect(argsDe(voltarDescarte!, "update")).toEqual([
+      [{ status: "registrado", erro: null }],
+    ]);
+    expect(argsDe(voltarDescarte!, "in")).toEqual([
+      [
+        "erro",
+        ["sem_waba_id", "sem_ctwa_clid", "sem_identificador", "evento_fora_do_whatsapp"],
+      ],
+    ]);
+
     // Ordem: o job nasce antes de o evento virar 'enfileirado'.
     const ordem = falso.tabelas
       .map((c) =>

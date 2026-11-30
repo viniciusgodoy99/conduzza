@@ -57,7 +57,7 @@
       ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"],
     ];
     var LINK =
-      /^(?:(?:https?:)?\/\/(?:www\.)?(?:wa\.me\/\d*|api\.whatsapp\.com\/send|web\.whatsapp\.com\/send)|whatsapp:\/\/send)\/?(?=[?#]|$)/i;
+      /^(?:(?:https?:)?\/\/(?:www\.)?(?:wa\.me\/\+?\d*|api\.whatsapp\.com\/send|web\.whatsapp\.com\/send)|whatsapp:\/\/send)\/?(?=[?#]|$)/i;
     var CODIGO_NO_TEXTO = /#[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}/i;
 
     var script =

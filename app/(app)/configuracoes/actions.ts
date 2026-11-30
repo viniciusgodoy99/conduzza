@@ -1644,6 +1644,27 @@ export async function salvarContaMetaAction(
   // Trocar a conta volta a leitura do investimento para "nao testada"
   // (gatilho reiniciar_leitura_do_gasto_meta): Resultados muda junto.
   revalidatePath("/relatorios");
+
+  // Pixel corrigido, jeito de enviar trocado ou conta do WhatsApp Business
+  // preenchida com o envio ja ligado: o que falhou ou foi descartado por isso
+  // nos ultimos 7 dias volta para a fila (revisao de 30/11/2026). Antes, so
+  // o token e a chave do envio repescavam.
+  const admin = createAdminClient();
+  const { data: conta } = await admin
+    .from("meta_ads_account")
+    .select("envio_ativado")
+    .eq("clinic_id", guard.clinicId)
+    .maybeSingle();
+  if (conta?.envio_ativado) {
+    const repescagem = await repescarConversoesDaMeta(admin, guard.clinicId);
+    if (!repescagem.ok) {
+      return {
+        ok: false,
+        error:
+          "A conta foi salva, mas as conversões paradas não voltaram para a fila. Desligue e ligue o envio para tentar outra vez.",
+      };
+    }
+  }
   // O valor normalizado volta para o campo mostrar act_... depois de salvar.
   return { ok: true, adAccountId: parsed.data.ad_account_id };
 }

@@ -71,7 +71,7 @@ const TEXTOS: Record<ChaveDoPasso, { titulo: string; paraQueServe: string }> = {
   conversoes: {
     titulo: "Conversões por etapa",
     paraQueServe:
-      "Escolhe o que a Meta recebe quando um contato chega em cada etapa, como Agendamento (Schedule) ou Compra (Purchase).",
+      "Escolhe o que a Meta recebe quando um contato chega em cada etapa, como Agendamento (Schedule) ou Compra (Purchase). O arquivo de conversões do Google leva só as etapas escolhidas aqui.",
   },
   envio: {
     titulo: "Envio das conversões",

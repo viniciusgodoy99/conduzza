@@ -598,7 +598,7 @@ export function caminhoDasFrases(chave: string): string | null {
 // whatsapp://send, com ou sem barra no fim. Fora: wa.me/message/... (link
 // curto sem texto editavel), wa.link e outros encurtadores, grupos.
 const LINK_DO_WHATSAPP =
-  /^(?:(?:https?:)?\/\/(?:www\.)?(?:wa\.me\/\d*|api\.whatsapp\.com\/send|web\.whatsapp\.com\/send)|whatsapp:\/\/send)\/?(?=[?#]|$)/i;
+  /^(?:(?:https?:)?\/\/(?:www\.)?(?:wa\.me\/\+?\d*|api\.whatsapp\.com\/send|web\.whatsapp\.com\/send)|whatsapp:\/\/send)\/?(?=[?#]|$)/i;
 
 function decodificar(valor: string): string | null {
   try {

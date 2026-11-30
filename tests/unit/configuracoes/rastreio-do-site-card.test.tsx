@@ -720,7 +720,11 @@ describe("cartão Rastreio do site", () => {
       ),
     ).not.toBeNull();
     expect(linkComCodigo("https://wa.me/message/ABCDEF123", codigo)).toBeNull();
-    expect(linkComCodigo("https://wa.me/+5584999990000", codigo)).toBeNull();
+    // O link escrito com o sinal de mais abre o WhatsApp do mesmo jeito e
+    // e comum em site de clinica: recebe o codigo (revisao de 30/11/2026).
+    expect(
+      linkComCodigo("https://wa.me/+5584999990000", codigo),
+    ).not.toBeNull();
   });
 
   it("a região do resultado das ações está sempre montada", () => {

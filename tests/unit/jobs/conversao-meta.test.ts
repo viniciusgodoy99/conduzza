@@ -28,6 +28,11 @@ function banco(conta: {
   semIdentificador: boolean;
   modo?: "telefone_hasheado" | "ctwa_apenas";
   ctwa?: string | null;
+  /** O numero do anuncio gravado no contato (source_ad_id). */
+  anuncio?: string | null;
+  /** Ha quanto tempo o evento nasceu; padrao 5 minutos. */
+  idadeMs?: number;
+  telefone?: string;
 }) {
   const ok = (data: unknown): Resposta => ({ data, error: null });
   return bancoFalso({
@@ -46,7 +51,9 @@ function banco(conta: {
               currency: "BRL",
               ctwa_clid: null,
               status: "enfileirado",
-              created_at: new Date().toISOString(),
+              created_at: new Date(
+                Date.now() - (conta.idadeMs ?? 5 * 60_000),
+              ).toISOString(),
             }),
       meta_ads_account: () =>
         ok({
@@ -60,8 +67,9 @@ function banco(conta: {
       meta_ads_account_secret: () => ok({ capi_access_token: "token-de-teste" }),
       contact: () =>
         ok({
-          phone_e164: "+5584999990000",
+          phone_e164: conta.telefone ?? "+5584999990000",
           ctwa_clid: conta.ctwa === undefined ? "clique-do-anuncio" : conta.ctwa,
+          source_ad_id: conta.anuncio ?? null,
         }),
       clique_do_site: () => ok(null),
     },
@@ -116,6 +124,51 @@ describe("executarEnvioDeConversao: o que conta como identificador", () => {
       action_source: "business_messaging",
       user_data: { ctwa_clid: "clique-do-anuncio", whatsapp_business_account_id: "109876543210987" },
     });
+  });
+
+  it("lead que só trouxe o número do anúncio (sem o clique) veio de anúncio: sai pelo telefone, sem o envio sem identificador (30/11/2026)", async () => {
+    const falso = banco({
+      waba: null,
+      semIdentificador: false,
+      ctwa: null,
+      anuncio: "120210000000000001",
+    });
+    expect(await executarEnvioDeConversao(falso.admin, JOB)).toEqual({ ok: true });
+    expect(enviar).toHaveBeenCalledTimes(1);
+  });
+
+  it("evento recém-nascido sem identificador espera o anúncio ser gravado, em vez de ser descartado para sempre (30/11/2026)", async () => {
+    const falso = banco({
+      waba: null,
+      semIdentificador: false,
+      ctwa: null,
+      idadeMs: 2_000,
+    });
+    const resultado = await executarEnvioDeConversao(falso.admin, JOB);
+    expect(resultado).toMatchObject({ motivo: "aguardando_clique" });
+    expect("reagendar" in resultado && Date.parse(resultado.reagendar)).toBeGreaterThan(
+      Date.now(),
+    );
+    expect(enviar).not.toHaveBeenCalled();
+    expect(falso.updatesEm("conversion_event")).toEqual([]);
+  });
+
+  it("evento recém-nascido que já tem o clique não espera", async () => {
+    const falso = banco({ waba: null, semIdentificador: false, idadeMs: 2_000 });
+    expect(await executarEnvioDeConversao(falso.admin, JOB)).toEqual({ ok: true });
+    expect(enviar).toHaveBeenCalledTimes(1);
+  });
+
+  it("número que o WhatsApp entregou sem o nono dígito sai com as duas formas protegidas, e nunca o número (30/11/2026)", async () => {
+    const falso = banco({
+      waba: null,
+      semIdentificador: false,
+      telefone: "+558499990000",
+    });
+    await executarEnvioDeConversao(falso.admin, JOB);
+    const [, eventos] = enviar.mock.calls[0]!;
+    expect(eventos[0].user_data.ph).toHaveLength(2);
+    expect(JSON.stringify(eventos)).not.toContain("8499990000");
   });
 
   it("com o envio sem identificador ligado, sai mesmo sem a conta do WhatsApp Business", async () => {

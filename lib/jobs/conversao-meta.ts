@@ -23,6 +23,11 @@ import { log } from "@/lib/log";
 // em memoria pelo payload builder e esquecido.
 
 const JANELA_CAPI_MS = 7 * 24 * 60 * 60 * 1000;
+// A conversao da etapa de ENTRADA nasce no INSERT do contato; o anuncio e o
+// clique do site sao gravados em pedidos seguintes da ingestao. Se o motor
+// pegar o job nesse intervalo, o evento seria descartado (ou sairia sem o
+// identificador) para sempre. Evento novo sem identificador espera, uma vez.
+const ESPERA_DO_CLIQUE_MS = 60_000;
 
 async function descartar(
   admin: SupabaseClient,
@@ -121,7 +126,7 @@ export async function executarEnvioDeConversao(
   // envio, o clique ja chegou, e primeiro-clique-vence o torna estavel.
   const { data: contato, error: erroContato } = await admin
     .from("contact")
-    .select("phone_e164, ctwa_clid")
+    .select("phone_e164, ctwa_clid, source_ad_id")
     .eq("id", evento.contact_id)
     .maybeSingle();
   if (erroContato || !contato) {
@@ -173,7 +178,18 @@ export async function executarEnvioDeConversao(
   // payload descarta com sem_waba_id. Antes (17/11/2026) ele exigia o envio
   // sem identificador ligado, e toda conversao das clinicas no uazapi era
   // descartada.
-  if (!fbc && !ctwaClid && !conta.send_unmatched) {
+  // Revisao de 30/11/2026: tambem veio de anuncio quem so trouxe o numero do
+  // anuncio (o tipo "ad" sem clique, ou o cz_anuncio do site sem fbclid). No
+  // resto do sistema a origem dele ja e Meta; aqui ele era descartado.
+  const veioDeAnuncio = Boolean(fbc || ctwaClid || contato.source_ad_id);
+  const criadoEm = new Date(evento.created_at).getTime();
+  if (!veioDeAnuncio && Date.now() - criadoEm < ESPERA_DO_CLIQUE_MS) {
+    return {
+      reagendar: new Date(criadoEm + ESPERA_DO_CLIQUE_MS).toISOString(),
+      motivo: "aguardando_clique",
+    };
+  }
+  if (!veioDeAnuncio && !conta.send_unmatched) {
     return descartar(admin, evento.id, "sem_identificador");
   }
 

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { enviarEventosCapi } from "@/lib/integrations/meta/capi";
 import {
   fbcDoClique,
+  hashesDoTelefoneParaMeta,
   hashTelefoneParaMeta,
   montarEventoCapi,
 } from "@/lib/integrations/meta/payload";
@@ -34,6 +35,23 @@ describe("hashTelefoneParaMeta", () => {
     expect(hashTelefoneParaMeta("+5585999990000")).toBe(esperado);
     // Formatacao nao muda o hash: mesmo numero, mesmo resultado.
     expect(hashTelefoneParaMeta("+55 (85) 99999-0000")).toBe(esperado);
+  });
+});
+
+describe("hashesDoTelefoneParaMeta", () => {
+  it("celular gravado sem o nono dígito: a forma com o 9 primeiro, depois a gravada", () => {
+    expect(hashesDoTelefoneParaMeta("+558599990000")).toEqual([
+      hashTelefoneParaMeta("+5585999990000"),
+      hashTelefoneParaMeta("+558599990000"),
+    ]);
+  });
+
+  it("com o 9, fixo e estrangeiro: um hash só", () => {
+    for (const numero of ["+5585999990000", "+558532210000", "+351912345678"]) {
+      expect(hashesDoTelefoneParaMeta(numero)).toEqual([
+        hashTelefoneParaMeta(numero),
+      ]);
+    }
   });
 });
 
@@ -238,6 +256,33 @@ describe("enviarEventosCapi (fetch falso)", () => {
     );
     expect(r).toEqual({ ok: false, errorCode: "token_invalido", retryable: false });
     expect(chamadas).toBe(1);
+  });
+
+  it("Pixel que não existe (400, código 100, subcódigo 33) é pixel_invalido, não payload recusado (30/11/2026)", async () => {
+    const fetchFn = (async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: 100, error_subcode: 33, type: "GraphMethodException" },
+        }),
+        { status: 400 },
+      )) as typeof fetch;
+    const r = await enviarEventosCapi(
+      { pixelId: "1", accessToken: "x", testEventCode: null, fetchFn },
+      [evento],
+    );
+    expect(r).toEqual({ ok: false, errorCode: "pixel_invalido", retryable: false });
+  });
+
+  it("parâmetro recusado (400, código 100, sem o subcódigo 33) continua payload_recusado", async () => {
+    const fetchFn = (async () =>
+      new Response(JSON.stringify({ error: { code: 100 } }), {
+        status: 400,
+      })) as typeof fetch;
+    const r = await enviarEventosCapi(
+      { pixelId: "1", accessToken: "x", testEventCode: null, fetchFn },
+      [evento],
+    );
+    expect(r).toEqual({ ok: false, errorCode: "payload_recusado", retryable: false });
   });
 
   it("5xx tenta de novo e, esgotado, devolve retryable", async () => {

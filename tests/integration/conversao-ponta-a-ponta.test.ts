@@ -147,10 +147,22 @@ async function ligarERodar(clinicId: string) {
 
   const { data: eventos } = await admin
     .from("conversion_event")
-    .select("id")
+    .select("id, created_at")
     .eq("clinic_id", clinicId)
     .throwOnError();
   for (const evento of eventos ?? []) {
+    // O evento sem identificador espera um minuto pelo anuncio antes de ser
+    // descartado (30/11/2026): aqui ele ja nasce dois minutos atras, como se
+    // o motor o pegasse depois da espera. A ordem entre eles nao muda.
+    await admin
+      .from("conversion_event")
+      .update({
+        created_at: new Date(
+          new Date(evento.created_at as string).getTime() - 2 * 60_000,
+        ).toISOString(),
+      })
+      .eq("id", evento.id)
+      .throwOnError();
     const job = {
       id: `teste-${evento.id}`,
       clinic_id: clinicId,

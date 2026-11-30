@@ -12,6 +12,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * continua 'registrado' e a proxima repescagem o pega; 'enfileirado' sem job
  * seria orfao para sempre. O job aceita evento 'registrado' numa boa.
  */
+/** Os descartes que dependem da configuracao da clinica, nao do evento. */
+export const DESCARTES_POR_CONFIGURACAO = [
+  "sem_waba_id",
+  "sem_ctwa_clid",
+  "sem_identificador",
+  "evento_fora_do_whatsapp",
+] as const;
+
 export async function repescarConversoesDaMeta(
   admin: SupabaseClient,
   clinicId: string,
@@ -26,6 +34,18 @@ export async function repescarConversoesDaMeta(
     .eq("status", "falhou")
     .gte("created_at", corte)
     .or("erro.is.null,erro.neq.payload_recusado");
+  // Descarte por CONFIGURACAO tambem se conserta (revisao de 30/11/2026): a
+  // clinica troca o jeito de enviar, preenche a conta do WhatsApp Business ou
+  // marca o envio sem identificador, e o que foi descartado nos ultimos 7
+  // dias por isso volta. O job confere tudo de novo e descarta outra vez o
+  // que continuar sem saida.
+  const { error: erroVoltarDescarte } = await admin
+    .from("conversion_event")
+    .update({ status: "registrado", erro: null })
+    .eq("clinic_id", clinicId)
+    .eq("status", "descartado")
+    .gte("created_at", corte)
+    .in("erro", [...DESCARTES_POR_CONFIGURACAO]);
   const { error: erroDescarte } = await admin
     .from("conversion_event")
     .update({ status: "descartado", erro: "fora_da_janela_capi" })
@@ -40,7 +60,7 @@ export async function repescarConversoesDaMeta(
     .eq("status", "registrado")
     .gte("created_at", corte)
     .limit(1000);
-  if (erroVoltar || erroDescarte || erroLeitura) {
+  if (erroVoltar || erroVoltarDescarte || erroDescarte || erroLeitura) {
     return { ok: false, falhas: null };
   }
   let falhas = 0;

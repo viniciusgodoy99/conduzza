@@ -41,8 +41,12 @@ export type CapiResult =
 // revisao adversarial de 09/09/2026).
 const CODIGOS_TRANSITORIOS = new Set([1, 2, 4, 17, 32, 341, 613]);
 
-function erroDoCorpo(corpo: unknown): { code?: number } | undefined {
-  return (corpo as { error?: { code?: number } } | null)?.error;
+function erroDoCorpo(
+  corpo: unknown,
+): { code?: number; error_subcode?: number } | undefined {
+  return (
+    corpo as { error?: { code?: number; error_subcode?: number } } | null
+  )?.error;
 }
 
 function codigoDoErro(status: number, corpo: unknown): string {
@@ -50,11 +54,15 @@ function codigoDoErro(status: number, corpo: unknown): string {
   if (status === 401 || erro?.code === 190) {
     return "token_invalido";
   }
+  // Pixel que nao existe, ou que o token nao alcanca, responde 400 com o
+  // codigo 100 e o subcodigo 33 ("Object with ID ... does not exist"), nao
+  // 404. Lido como payload recusado, ficava fora da repescagem e o conserto
+  // do Pixel nao recuperava nada (revisao de 30/11/2026).
+  if (status === 404 || (erro?.code === 100 && erro.error_subcode === 33)) {
+    return "pixel_invalido";
+  }
   if (status === 400 && erro?.code === 100) {
     return "payload_recusado";
-  }
-  if (status === 404) {
-    return "pixel_invalido";
   }
   return `http_${status}`;
 }
