@@ -4,7 +4,7 @@ import { dados } from "./dados";
 import { login } from "./helpers";
 
 // Tela 6, Agente de IA. O painel (persona, habilidades, conhecimento, regras,
-// versoes e o simulador) so existe nas clinicas com o agente habilitado (a
+// WhatsApp e versoes; o simulador saiu em 01/12/2026) so existe nas clinicas com o agente habilitado (a
 // lista do banco desde a onda 1, que o super admin muda pelo Painel geral),
 // decidido no servidor pela mesma lista da aba de Configuracoes
 // (abaDaIaVisivel). A clinica do e2e nao esta na lista, e a lista NAO
@@ -13,8 +13,8 @@ import { login } from "./helpers";
 // (tests/unit/agente/tela-*.test.tsx).
 //
 // O que se confere aqui:
-// - fora da fase, o vazio honesto, sem abas, sem simulador e sem o rodape
-//   de publicacao, para administrador e para a recepcao ("ver");
+// - fora da fase, o vazio honesto, sem abas e sem o rodape de publicacao,
+//   para administrador e para a recepcao ("ver");
 // - a guarda de papel da rota: "Somente leitura" (acesso "nada" na matriz)
 //   vai para o Inicio, nem pelo menu nem pela URL.
 // Roda so no desktop-1600: nada aqui depende da largura.
@@ -37,10 +37,9 @@ async function conferirVazio(page: Page) {
   await expect(
     page.getByRole("link", { name: "Abrir Atendimento" }),
   ).toBeVisible();
-  // Nada do painel: nem abas, nem simulador, nem publicacao.
+  // Nada do painel: nem abas, nem publicacao.
   await expect(page.getByRole("tab", { name: "Persona" })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Versões" })).toHaveCount(0);
-  await expect(page.getByText("Simulador", { exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Publicar alterações" }),
   ).toHaveCount(0);

@@ -13,7 +13,8 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 //
 // O arrasto nunca comeca em cartao (ali o dnd-kit arrasta o lead e o clique
 // abre o drawer), em controle (botao, link, campo, select ou qualquer coisa
-// focavel) nem na barra de rolagem, que continua do navegador. So mouse: no
+// focavel) nem numa barra de rolagem (a do quadro e a da coluna, que rola
+// por dentro desde 01/12/2026), que continua do navegador. So mouse: no
 // toque o navegador ja rola sozinho. O ponteiro fica capturado no quadro
 // (sair dele no meio do arrasto nao solta) e o texto nao seleciona: o
 // kanban-board poe select-none enquanto arrasta.
@@ -120,6 +121,35 @@ export function rolagemDasSetas(
   };
 }
 
+/** O que se le de quem recebeu o toque para saber se ele rola na vertical. */
+type AlvoQueRola = {
+  readonly scrollHeight: number;
+  readonly clientHeight: number;
+  readonly clientWidth: number;
+  readonly clientLeft: number;
+  getBoundingClientRect(): { readonly left: number };
+};
+
+/**
+ * O toque caiu na barra vertical de quem rola por dentro do quadro (a lista
+ * de cartoes da coluna): ela e do navegador, como a do quadro.
+ */
+function naBarraVerticalDoAlvo(evento: EventoDoPonteiro): boolean {
+  const alvo = evento.target as Partial<AlvoQueRola> | null;
+  if (
+    !alvo ||
+    typeof alvo.getBoundingClientRect !== "function" ||
+    (alvo.scrollHeight ?? 0) <= (alvo.clientHeight ?? 0)
+  ) {
+    return false;
+  }
+  const caixa = alvo.getBoundingClientRect();
+  return (
+    evento.clientX >=
+    caixa.left + (alvo.clientLeft ?? 0) + (alvo.clientWidth ?? 0)
+  );
+}
+
 function podeArrastar(evento: EventoDoPonteiro): boolean {
   const quadro = evento.currentTarget;
   if (evento.pointerType !== "mouse" || evento.button !== 0) {
@@ -133,6 +163,9 @@ function podeArrastar(evento: EventoDoPonteiro): boolean {
   const controle =
     (evento.target as Element | null)?.closest(SELETOR_QUE_NAO_ARRASTA) ?? null;
   if (controle !== null && controle !== quadro && quadro.contains(controle)) {
+    return false;
+  }
+  if (naBarraVerticalDoAlvo(evento)) {
     return false;
   }
   // Fora da area do conteudo e a barra de rolagem: ela e do navegador.

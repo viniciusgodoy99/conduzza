@@ -48,16 +48,6 @@ vi.mock("@/components/ui/dialog", () => ({
   ),
   DialogFooter: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
 }));
-vi.mock("@/components/ui/sheet", () => ({
-  Sheet: ({ open, children }: { open: boolean; children: ReactNode }) =>
-    open ? <div data-parte="gaveta">{children}</div> : null,
-  SheetContent: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
-  SheetHeader: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
-  SheetTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  SheetFooter: ({ children }: ComponentProps<"div">) => (
-    <div data-parte="rodape">{children}</div>
-  ),
-}));
 vi.mock("@/components/shared/permission-hint", () => ({
   DisabledWithHint: ({
     hint,
@@ -446,7 +436,7 @@ describe("ficha do paciente: Ações", () => {
   });
 });
 
-describe("gaveta de Leads: o rodapé", () => {
+describe("detalhe do lead: as ações do cabeçalho", () => {
   const LEAD: LeadResumo = {
     id: CONTATO.id,
     name: CONTATO.nome,
@@ -524,38 +514,41 @@ describe("gaveta de Leads: o rodapé", () => {
     );
   }
 
-  function rodape(html: string): string {
-    return /<div data-parte="rodape">(.*)<\/div>/.exec(html)?.[1] ?? "";
+  /** As 4 acoes, que eram o rodape da gaveta: o grupo no cabecalho. */
+  function acoes(html: string): string {
+    const inicio = html.indexOf('aria-label="Ações do lead"');
+    expect(inicio, "as ações do lead").toBeGreaterThan(-1);
+    return html.slice(inicio, html.indexOf(">Dados<"));
   }
 
   it("com conversa aberta: Abrir conversa, sem Iniciar conversa", () => {
-    const html = rodape(gaveta({ conversa: CONVERSA }));
+    const html = acoes(gaveta({ conversa: CONVERSA }));
     expect(html).toContain(`href="/atendimento?conversa=${CONVERSA}"`);
     expect(texto(html)).not.toContain("Iniciar conversa");
   });
 
   it("sem conversa aberta: Iniciar conversa habilitado", () => {
-    const html = rodape(gaveta());
+    const html = acoes(gaveta());
     expect(texto(html)).not.toContain("Abrir conversa");
     expect(desabilitado(botaoCom(html, "Iniciar conversa"))).toBe(false);
   });
 
   it("sem autorização: Iniciar conversa desabilitado com a dica", () => {
-    const html = rodape(gaveta({ lead: { ...LEAD, consent_ativo: false } }));
+    const html = acoes(gaveta({ lead: { ...LEAD, consent_ativo: false } }));
     const botao = botaoCom(html, "Iniciar conversa");
     expect(desabilitado(botao)).toBe(true);
     expect(dicaDe(botao)).toBe(DICA_SEM_AUTORIZACAO_PARA_INICIAR);
   });
 
   it("enquanto confere a conversa: o Abrir conversa desabilitado de sempre", () => {
-    const html = rodape(gaveta({ conversa: "carregando" }));
+    const html = acoes(gaveta({ conversa: "carregando" }));
     expect(texto(html)).not.toContain("Iniciar conversa");
     const botao = botaoCom(html, "Abrir conversa");
     expect(desabilitado(botao)).toBe(true);
   });
 
   it("profissional: Iniciar conversa desabilitado, dizendo as duas coisas", () => {
-    const html = rodape(gaveta({ podeIniciar: false, soAtribuidas: true }));
+    const html = acoes(gaveta({ podeIniciar: false, soAtribuidas: true }));
     const botao = botaoCom(html, "Iniciar conversa");
     expect(desabilitado(botao)).toBe(true);
     expect(dicaDe(botao)).toBe(

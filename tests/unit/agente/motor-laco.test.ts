@@ -1732,16 +1732,33 @@ describe("a frase de assistente virtual da clínica (09/11/2026)", () => {
     expect(r.resposta).toBe(FRASE);
   });
 
-  it("nula ou em branco: vale a padrão", async () => {
-    for (const fraseDoAssistente of [null, "   "]) {
-      const { cliente } = clienteComRoteiro([final("Temos sim.")]);
-      const r = await executarTurnoDoAgente(
-        entrada({ cliente, config: config({ fraseDoAssistente }) }),
-      );
-      expect(r.resposta, String(fraseDoAssistente)).toBe(
-        `Olá! Aqui é a Ana, da clínica.\n\n${AVISO}\n\nTemos sim.`,
-      );
-    }
+  it("nula: vale a padrão", async () => {
+    const { cliente } = clienteComRoteiro([final("Temos sim.")]);
+    const r = await executarTurnoDoAgente(
+      entrada({ cliente, config: config({ fraseDoAssistente: null }) }),
+    );
+    expect(r.resposta).toBe(
+      `Olá! Aqui é a Ana, da clínica.\n\n${AVISO}\n\nTemos sim.`,
+    );
+  });
+
+  // Decisao do dono de 01/12/2026: em branco, nao sai aviso nenhum; o
+  // "robô?" continua ouvindo a padrao.
+  it("em branco: sem aviso na primeira resposta, e o 'robô?' responde com a padrão", async () => {
+    const { cliente } = clienteComRoteiro([final("Temos sim.")]);
+    const r = await executarTurnoDoAgente(
+      entrada({ cliente, config: config({ fraseDoAssistente: "   " }) }),
+    );
+    expect(r.resposta).toBe("Olá! Aqui é a Ana, da clínica.\n\nTemos sim.");
+    const robo = clienteComRoteiro([ferramenta("sou_assistente_virtual", {})]);
+    const r2 = await executarTurnoDoAgente(
+      entrada({
+        cliente: robo.cliente,
+        config: config({ fraseDoAssistente: "" }),
+        mensagens: [paciente("você é um robô?")],
+      }),
+    );
+    expect(r2.resposta).toBe(`Olá! Aqui é a Ana, da clínica.\n\n${AVISO}`);
   });
 
   // Decisao do dono de 10/11/2026: a frase nao precisa dizer que e virtual;

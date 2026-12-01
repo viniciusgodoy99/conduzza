@@ -645,7 +645,7 @@ export const TEXTOS_DO_PAINEL = {
     "As conversas que estavam com ele voltam para a equipe da clínica, sem nenhuma mensagem ao paciente.",
   ],
   efeitoDaRetiradaDaProducao:
-    "A clínica sai da produção. Para voltar, o agente é liberado em Teste de novo, e a produção liga pelo detalhe da clínica, com os requisitos cumpridos.",
+    "A clínica sai da produção. Para voltar, a produção liga de novo pelo detalhe da clínica ou pela aba Agente de IA dela.",
   // A equipe no detalhe (P18-5: os Implementadores numa lista separada)
   equipeTitulo: "Equipe da clínica",
   equipeLista: "Equipe",
@@ -690,7 +690,7 @@ export const TEXTOS_DO_PAINEL = {
   dicaDaProducao:
     "A produção ainda não está liberada. Antes dela vêm: a conversão só depois da aprovação, a escolha entre leads, pacientes ou os dois, a rodada paga de conferência do CFM, o contrato com a OpenAI e o aviso de assistente virtual para o paciente.",
   dicaDaProducaoComRequisitos:
-    "Produção: só liga com todos os requisitos de Para liberar a produção cumpridos.",
+    "Produção: liga com uma versão publicada e um número ligado ao assistente.",
   dicaDaProducaoSoDeTeste: "Produção: ligue o agente em Teste antes.",
   producaoRecusada: "A produção do agente ainda não está liberada.",
   efeitoDoTeste: [
@@ -1067,18 +1067,25 @@ export function linhasDosRequisitos(
 }
 
 /**
- * Producao liberada: os requisitos foram lidos, a lista nao esta vazia e
- * todos estao cumpridos (falha fechada: leitura que falhou, banco sem a
- * migration ou lista vazia nunca liberam).
+ * O minimo para a producao funcionar (decisao do dono de 01/12/2026: "Pode
+ * desconsiderar esses 12 pre requisitos"): uma versao publicada e um numero
+ * ligado ao assistente. O resto da lista fica so como informacao.
+ */
+export const MINIMO_DA_PRODUCAO = ["versao_publicada", "numero_conectado"] as const;
+
+/**
+ * Producao liberada: os requisitos foram lidos e o minimo esta cumprido
+ * (falha fechada: leitura que falhou, banco sem a migration ou o minimo
+ * ausente da lista nunca liberam).
  */
 export function producaoLiberada(
   requisitos: RequisitosDaProducao | "erro",
 ): boolean {
-  return (
-    requisitos !== "erro" &&
-    requisitos.estado === "lido" &&
-    requisitos.conferidos.length > 0 &&
-    requisitos.conferidos.every((requisito) => requisito.ok)
+  if (requisitos === "erro" || requisitos.estado !== "lido") {
+    return false;
+  }
+  return MINIMO_DA_PRODUCAO.every((chave) =>
+    requisitos.conferidos.some((r) => r.chave === chave && r.ok),
   );
 }
 

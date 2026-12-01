@@ -75,13 +75,18 @@ type Cliente = SupabaseClient;
  * decisao do dono). Existe so DEPOIS da migration
  * 20261109120000_frase_do_assistente.sql: este codigo vai ao ar com ela
  * aplicada (antes, 42703 e a IA de todas as clinicas falha fechada).
+ *
+ * 01/12/2026: prompt, modelo, esforco e exige_carteirinha (decisao do dono).
+ * Existem so DEPOIS da migration 20261201100000: este codigo vai ao ar com
+ * ela aplicada (a mesma licao).
  */
 const COLUNAS_DA_CONFIG =
   "id, version, status, agent_name, tone, use_emoji, greeting, closing, skills, operating_mode, fallback_minutes, operating_hours, agenda_antecedencia_horas, agenda_horizonte_dias, publico_atendido, exige_nome_completo, exige_nascimento, exige_cpf, cancelar_antecedencia_horas, remarcar_antecedencia_horas, instrucoes, conhecimento, updated_at" +
   // [AG6 passagem] início
   ", escalation_rules" +
   // [AG6 passagem] fim
-  ", frase_do_assistente";
+  ", frase_do_assistente" +
+  ", prompt, prompt_padrao_versao, modelo, esforco, exige_carteirinha";
 
 type LinhaDoMotor = LinhaDaConfigDoAgente & {
   id: string;

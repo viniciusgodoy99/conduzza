@@ -155,6 +155,23 @@ describe("montarInstrucoes", () => {
     expect(sem).toContain(INSTRUCAO_DO_EMOJI.desligado);
   });
 
+  // Decisao do dono de 01/12/2026: a clinica pode tirar o aviso de
+  // assistente virtual; o modelo so ouve que ele existe quando existe.
+  it("diz se há aviso de assistente virtual: nula vale a padrão (sim); em branco, não", () => {
+    const montar = (fraseDoAssistente: string | null) =>
+      montarInstrucoes({
+        config: config({ fraseDoAssistente }),
+        catalogo: CATALOGO,
+        agoraTexto: AGORA,
+      });
+    expect(montar(null)).toContain(
+      "Aviso de assistente virtual automático da clínica: sim.",
+    );
+    expect(montar("  ")).toContain(
+      "Aviso de assistente virtual automático da clínica: não.",
+    );
+  });
+
   it("lista os procedimentos só com código e nome, sem preço", () => {
     const texto = montarInstrucoes({
       config: config(),
@@ -383,10 +400,15 @@ describe("limiteDaMensagem", () => {
         LIMITE_DO_RASCUNHO - 150 - aviso - 100 - 6,
       ),
     );
-    // Em branco vale a padrao.
+    // Em branco (01/12/2026) nao ha aviso: so a saudacao e o encerramento.
     expect(
       limiteDaMensagem({ saudacao, encerramento, fraseDoAssistente: "  " }),
     ).toBe(
+      Math.min(LIMITE_DA_MENSAGEM_DO_MODELO, LIMITE_DO_RASCUNHO - 150 - 100 - 4),
+    );
+    expect(
+      limiteDaMensagem({ saudacao, encerramento, fraseDoAssistente: "  " }),
+    ).toBeGreaterThan(
       limiteDaMensagem({ saudacao, encerramento, fraseDoAssistente: null }),
     );
   });

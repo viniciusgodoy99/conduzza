@@ -1739,10 +1739,10 @@ export type ConsultaSimulada = {
 };
 
 /**
- * AG3: o que o simulador guarda do atendimento entre as rodadas (no
- * historico assinado, lib/agente/assinatura.ts), alem do estado: a reserva
- * e a consulta SIMULADAS (ids inventados, nada gravado). Os dados que a
- * pessoa informa nunca ficam: so SE foram informados (no estado).
+ * AG3: o que o simulador guardava do atendimento entre as rodadas, alem do
+ * estado: a reserva e a consulta SIMULADAS (ids inventados, nada gravado).
+ * Os dados que a pessoa informa nunca ficam: so SE foram informados (no
+ * estado).
  *
  * AG4: a consulta simulada pode ser a remarcacao pedida de outra
  * (`remarcacaoDe`: a antiga, que continua marcada; o vinculo da remarcacao
@@ -1778,8 +1778,9 @@ export type MemoriaDoSimulador = {
 };
 
 /**
- * A porta do simulador (lib/agente/simulador.ts): buscar le a Agenda de
- * verdade (sem conversa, toda reserva viva conta); reservar, agendar,
+ * A porta do simulador da Tela 6 (o simulador saiu em 01/12/2026, decisao
+ * do dono; a porta fica porque os testes do laco a usam como agenda que nao
+ * grava nada): buscar le a Agenda de verdade (sem conversa, toda reserva viva conta); reservar, agendar,
  * confirmar e registrar os dados devolvem a resposta simulada e NAO GRAVAM
  * nada (nenhuma RPC, nenhuma escrita). AG3: com a memoria do simulador, a
  * reserva reconfere o horario na Agenda de verdade (como a RPC), a reserva

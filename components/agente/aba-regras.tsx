@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Lock } from "lucide-react";
 import { useForm, type FieldErrors, type UseFormReturn } from "react-hook-form";
 import type { z } from "zod";
 
@@ -44,7 +43,6 @@ import {
   MODOS_DE_OPERACAO,
   ROTULO_DO_DIA,
   ROTULO_DO_MODO,
-  TEXTO_DA_CONFORMIDADE,
   type HorarioDeOperacao,
 } from "@/lib/domain/agente/config";
 
@@ -74,8 +72,8 @@ import {
 //   [AG6 passagem] fim
 // - Os 6 gatilhos obrigatorios de passar para a equipe, travados (so
 //   exibicao: quem decide e o codigo do agente, nao esta lista).
-// - A caixa de Conformidade do brief: Aviso ambar com cadeado, o texto
-//   aprovado e as travas do filtro do CFM em chaves ligadas e travadas (C24).
+// - A caixa de Conformidade do brief (C24) saiu em 01/12/2026 (decisao do
+//   dono: a clinica nao ve). O filtro do CFM continua igual.
 //
 // "Salvar horario" nunca falha calado (achados 11 e 37): todo erro do
 // formulario aparece numa lista junto do botao, inclusive o de um campo que
@@ -287,25 +285,6 @@ export function AbaRegras({
           </ul>
         </CardContent>
       </Card>
-
-      <section aria-labelledby="agente-conformidade-titulo">
-        <Aviso tom="warning" icone={Lock} role="note">
-          <h2
-            id="agente-conformidade-titulo"
-            className="text-[13.5px] leading-[1.35] font-bold"
-          >
-            {TEXTO_DA_CONFORMIDADE.titulo}
-          </h2>
-          <p className="mt-0.5">{TEXTO_DA_CONFORMIDADE.texto}</p>
-          <ul className="mt-2 grid gap-x-6 sm:grid-cols-2">
-            {TEXTO_DA_CONFORMIDADE.travas.map((trava) => (
-              <li key={trava.categoria}>
-                <ChaveTravada rotulo={trava.rotulo} />
-              </li>
-            ))}
-          </ul>
-        </Aviso>
-      </section>
     </div>
   );
 }

@@ -1190,13 +1190,31 @@ describe("onda 2: requisitos da produção", () => {
     expect(viu("rodada_cfm", {})).toBeNull();
   });
 
-  it("a produção só libera com todos cumpridos (falha fechada)", () => {
-    const lido = (oks: boolean[]) => ({
+  // Decisao do dono de 01/12/2026: so o minimo (versao publicada e numero).
+  it("a produção libera com o mínimo cumprido, sem o resto da lista (falha fechada)", () => {
+    const lido = (itens: [string, boolean][]) => ({
       estado: "lido" as const,
-      conferidos: oks.map((ok, indice) => conferido(`chave_${indice}`, ok)),
+      conferidos: itens.map(([chave, ok]) => conferido(chave, ok)),
     });
-    expect(producaoLiberada(lido([true, true]))).toBe(true);
-    expect(producaoLiberada(lido([true, false]))).toBe(false);
+    expect(
+      producaoLiberada(
+        lido([
+          ["versao_publicada", true],
+          ["numero_conectado", true],
+          ["rodada_cfm", false],
+          ["contrato_openai", false],
+        ]),
+      ),
+    ).toBe(true);
+    expect(
+      producaoLiberada(
+        lido([
+          ["versao_publicada", true],
+          ["numero_conectado", false],
+        ]),
+      ),
+    ).toBe(false);
+    expect(producaoLiberada(lido([["versao_publicada", true]]))).toBe(false);
     expect(producaoLiberada(lido([]))).toBe(false);
     expect(producaoLiberada({ estado: "indisponivel" })).toBe(false);
     expect(producaoLiberada("erro")).toBe(false);

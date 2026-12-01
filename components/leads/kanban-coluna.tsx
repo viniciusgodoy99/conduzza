@@ -2,9 +2,10 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import { Info, Workflow } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { LeadCard } from "@/components/leads/lead-card";
+import { Button } from "@/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -33,6 +34,16 @@ import { cn } from "@/lib/utils";
 // nome (28/11/2026, pedido do dono: as duas linhas dela, reservadas em todas
 // as colunas, deixavam um vao acima dos cartoes). Nunca no cartao do lead
 // (regra dos 5 elementos).
+//
+// ROLAGEM POR COLUNA (pedido do dono em 01/12/2026: o Novo com 229 cartoes
+// esticava a pagina inteira): a coluna ocupa a altura do quadro e rola por
+// dentro, e mostra os cartoes de 50 em 50, com "Mostrar mais" no pe. Os
+// leads ja estao no navegador: nada e buscado de novo. A contagem do
+// cabecalho e o aria-label continuam com o total. A area de soltura e a
+// section inteira, entao soltar funciona em qualquer ponto da coluna.
+
+/** Cartoes desenhados por vez em cada coluna. */
+const CARTOES_POR_VEZ = 50;
 
 export function KanbanColuna({
   etapa,
@@ -56,6 +67,8 @@ export function KanbanColuna({
   const tone = STATUS_TONE_VARS[definicao.tone];
   const Icone = definicao.icon;
   const descricao = etapa.descricao?.trim() || null;
+  const [limite, setLimite] = useState(CARTOES_POR_VEZ);
+  const faltam = leads.length - limite;
 
   return (
     <section
@@ -63,7 +76,7 @@ export function KanbanColuna({
       aria-label={`${definicao.label}, ${leads.length} leads`}
       aria-describedby={descricao ? descricaoId : undefined}
       className={cn(
-        "flex min-h-[320px] min-w-0 flex-col gap-[9px] rounded-card bg-surface-4 p-2.5 cz-transition",
+        "flex min-h-0 min-w-0 flex-col gap-[9px] rounded-card bg-surface-4 p-2.5 cz-transition",
         isOver && "bg-primary-soft ring-2 ring-primary-edge ring-inset",
       )}
     >
@@ -79,7 +92,7 @@ export function KanbanColuna({
           <span className="truncate text-[12.5px] font-bold text-text-strong">
             {definicao.label}
           </span>
-          <span className="shrink-0 cz-num text-xs text-text-secondary">
+          <span className="shrink-0 text-xs text-text-secondary cz-num">
             {leads.length}
           </span>
           {/* Foco pelo teclado abre a mesma dica do hover. O texto fica na
@@ -115,26 +128,39 @@ export function KanbanColuna({
           ) : null}
         </header>
       </div>
-      <div className="grid content-start gap-2">
+      {/* O -m-1 com p-1 deixa o anel de foco do cartao (2px + 2px de
+          afastamento) dentro da area que rola, sem corte. */}
+      <div className="-m-1 grid cz-scroll min-h-0 flex-1 content-start gap-2 overflow-y-auto p-1">
         {leads.length === 0 ? (
           <p className="px-2 py-[18px] text-center text-xs text-text-secondary">
             Nenhum lead nesta etapa
           </p>
         ) : (
-          leads.map((lead) => (
-            <LeadCard
-              key={lead.id}
-              lead={lead}
-              nomeResponsavel={
-                lead.owner_user_id
-                  ? (membros[lead.owner_user_id] ?? null)
-                  : null
-              }
-              podeEditar={podeEditar}
-              onAbrir={onAbrirLead}
-            />
-          ))
+          leads
+            .slice(0, limite)
+            .map((lead) => (
+              <LeadCard
+                key={lead.id}
+                lead={lead}
+                nomeResponsavel={
+                  lead.owner_user_id
+                    ? (membros[lead.owner_user_id] ?? null)
+                    : null
+                }
+                podeEditar={podeEditar}
+                onAbrir={onAbrirLead}
+              />
+            ))
         )}
+        {faltam > 0 ? (
+          <Button
+            variant="ghost"
+            className="w-full"
+            onClick={() => setLimite((atual) => atual + CARTOES_POR_VEZ)}
+          >
+            {`Mostrar mais (faltam ${faltam})`}
+          </Button>
+        ) : null}
       </div>
     </section>
   );

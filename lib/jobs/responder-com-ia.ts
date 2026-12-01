@@ -40,7 +40,7 @@ import {
   type RegrasDaPassagem,
 } from "@/lib/domain/agente/config";
 // [AG6 passagem] fim
-import { VERSAO_DO_PROMPT } from "@/lib/agente/prompt";
+import { versaoDoPromptDa } from "@/lib/agente/prompt";
 import { lerPrecos } from "@/lib/agente/uso";
 // [AG6 passagem] início
 import {
@@ -1110,7 +1110,9 @@ async function executarTurno(c: Contexto): Promise<ResultadoDeJob> {
   });
 
   const cliente = c.deps.clienteDoAgente();
-  const modelo = c.deps.modeloDoAgente();
+  // O modelo escolhido na aba Prompt (decisao do dono de 01/12/2026), da
+  // versao publicada; sem escolha, o padrao.
+  const modelo = config.modelo ?? c.deps.modeloDoAgente();
   const identificador = identificadorDeSeguranca({
     clinicId,
     contactId: conversa.contact_id,
@@ -2274,7 +2276,7 @@ async function escalarSemModelo(
       },
     ],
     uso: [],
-    versaoDoPrompt: VERSAO_DO_PROMPT,
+    versaoDoPrompt: versaoDoPromptDa(config),
     configVersion: config.versao,
     latenciaMs: null,
   });
@@ -2315,7 +2317,7 @@ async function falharSemModelo(
       },
     ],
     uso: [],
-    versaoDoPrompt: VERSAO_DO_PROMPT,
+    versaoDoPrompt: versaoDoPromptDa(config),
     configVersion: config.versao,
     latenciaMs: null,
   });
@@ -2381,7 +2383,7 @@ async function passarPorUrgencia(
       { tipo: "equipe", texto: PASSO_DA_URGENCIA },
     ],
     uso: [],
-    versaoDoPrompt: VERSAO_DO_PROMPT,
+    versaoDoPrompt: versaoDoPromptDa(config),
     configVersion: config.versao,
     latenciaMs: null,
   });

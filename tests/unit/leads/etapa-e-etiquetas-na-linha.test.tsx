@@ -9,6 +9,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { FaixaDeEtapas as Faixa } from "@/components/leads/etapa-do-lead";
 import type { PainelEtiquetarLead as Painel } from "@/components/leads/etiquetar-lead";
 import type {
   DialogoMoverParaEtapa as Dialogo,
@@ -34,7 +35,8 @@ import type {
 //   controle que segura o clique para a gaveta nao abrir;
 // - gravar com UM id, a lista mudando na hora e voltando so naquele lead se
 //   o servidor recusar;
-// - na gaveta: o mesmo seletor, o X em cada chip e o "+";
+// - no detalhe do lead (a janela que era a gaveta): a faixa das etapas com
+//   as mesmas regras, o X em cada chip e o "+";
 // - os dialogos de um lead so (motivo da perda e confirmacao da regua);
 // - a barra em massa com os textos de antes.
 // O projeto nao tem jsdom: a tela sai do HTML de renderToStaticMarkup, o
@@ -46,6 +48,7 @@ type PropsDasOpcoes = Parameters<typeof Opcoes>[0];
 type PropsDoDialogo = Parameters<typeof Dialogo>[0];
 type PropsDoPainel = Parameters<typeof Painel>[0];
 type PropsDoChip = Parameters<typeof Chip>[0];
+type PropsDaFaixa = Parameters<typeof Faixa>[0];
 
 const acoes = vi.hoisted(() => ({
   mudarEtapaAction: vi.fn(),
@@ -62,6 +65,7 @@ const capturado = vi.hoisted(() => ({
   dialogos: [] as PropsDoDialogo[],
   paineis: [] as PropsDoPainel[],
   chips: [] as PropsDoChip[],
+  faixas: [] as PropsDaFaixa[],
 }));
 
 function acoesFalsas(fixas: Record<string, unknown> = {}) {
@@ -140,18 +144,6 @@ vi.mock("@/components/ui/dialog", () => ({
   ),
   DialogFooter: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
 }));
-vi.mock("@/components/ui/sheet", () => ({
-  Sheet: ({ open, children }: { open: boolean; children: ReactNode }) =>
-    open ? <div data-parte="gaveta">{children}</div> : null,
-  SheetContent: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
-  SheetHeader: ({ children }: ComponentProps<"div">) => (
-    <div data-parte="cabecalho">{children}</div>
-  ),
-  SheetTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  SheetFooter: ({ children }: ComponentProps<"div">) => (
-    <div data-parte="rodape">{children}</div>
-  ),
-}));
 // A secao vizinha da gaveta tem os proprios testes.
 vi.mock("@/components/atividades/secao-de-atividades", () => ({
   SecaoDeAtividades: () => null,
@@ -168,6 +160,17 @@ vi.mock("@/components/leads/mudar-etapa", async (importOriginal) => {
     DialogoMoverParaEtapa: (props: PropsDoDialogo) => {
       capturado.dialogos.push(props);
       return real.DialogoMoverParaEtapa(props);
+    },
+  };
+});
+vi.mock("@/components/leads/etapa-do-lead", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("@/components/leads/etapa-do-lead")>();
+  return {
+    ...real,
+    FaixaDeEtapas: (props: PropsDaFaixa) => {
+      capturado.faixas.push(props);
+      return real.FaixaDeEtapas(props);
     },
   };
 });
@@ -198,7 +201,7 @@ vi.mock("@/components/shared/chip-de-etiqueta", async (importOriginal) => {
 
 const { decidirMudancaDeEtapa, DialogoMoverParaEtapa, OpcoesDeEtapa } =
   await import("@/components/leads/mudar-etapa");
-const { useMudarEtapaDoLead } =
+const { FaixaDeEtapas, useMudarEtapaDoLead } =
   await import("@/components/leads/etapa-do-lead");
 const { ControleDaLinha, ListaLeads } =
   await import("@/components/leads/lista-leads");
@@ -340,6 +343,19 @@ function opcaoDaEtapa(
   return achada as ReactElement<Record<string, unknown>>;
 }
 
+/** O segmento da faixa (com o involucro da dica, quando ha) pelo nome. */
+function segmentoPeloNome(markup: string, nome: string): string {
+  const botoes =
+    markup.match(/(<span data-dica="[^"]*">)?<button[^>]*>.*?<\/button>/g) ??
+    [];
+  const achado = botoes.find(
+    (botao) =>
+      botao.includes('title="') && texto(botao).replace(/ ,.*$/, "") === nome,
+  );
+  expect(achado, `etapa "${nome}" na faixa`).toBeDefined();
+  return achado ?? "";
+}
+
 /** O botao (com o involucro da dica, quando ha) pelo nome acessivel. */
 function botaoPeloNome(markup: string, nome: string): string {
   const botoes =
@@ -459,6 +475,7 @@ beforeEach(() => {
   capturado.dialogos = [];
   capturado.paineis = [];
   capturado.chips = [];
+  capturado.faixas = [];
 });
 
 describe("as regras de mudar a etapa, as mesmas da barra em massa", () => {
@@ -794,21 +811,89 @@ describe("lista de Leads: sem permissão e sem abrir a gaveta", () => {
 });
 
 describe("gaveta do lead", () => {
-  it("o chip da etapa no cabeçalho é o mesmo seletor, e escolher grava com um id", () => {
+  it("a faixa das etapas fica entre as ações e Dados, na ordem da jornada, com Perdido à direita", () => {
     const html = gaveta(lead());
-    const nome = "Mudar etapa de Maria Lima, agora em Novo";
-    // No cabecalho, no lugar do chip de antes, antes da secao Dados.
-    const posicao = html.indexOf(`aria-label="${nome}"`);
-    expect(posicao).toBeGreaterThan(html.indexOf('data-parte="cabecalho"'));
-    expect(posicao).toBeLessThan(html.indexOf(">Dados<"));
-    const botao = botaoPeloNome(html, nome);
-    expect(botao).toContain('data-size="md"');
-    expect(botao).toContain("lucide-chevron-down");
-    ultimo(capturado.opcoes, "a lista das etapas").aoEscolher(EM_CONTATO);
+    const faixa = html.indexOf('aria-label="Etapa do lead"');
+    expect(faixa).toBeGreaterThan(html.indexOf('aria-label="Ações do lead"'));
+    expect(faixa).toBeLessThan(html.indexOf(">Dados<"));
+    const nomes = ["Novo", "Em contato", "Avaliação", "Não fechou"];
+    const posicoes = nomes.map((nome) =>
+      html.indexOf(segmentoPeloNome(html, nome)),
+    );
+    expect(posicoes).toEqual([...posicoes].sort((a, b) => a - b));
+    // O seletor de antes saiu do cabecalho.
+    expect(html).not.toContain("Mudar etapa de Maria Lima");
+  });
+
+  it("a atual é marcada (aria-current) e cheia; as de antes mais claras; as de depois neutras", () => {
+    const html = gaveta(lead({ funnel_stage: "em_contato" }));
+    expect(html.match(/aria-current="step"/g)).toHaveLength(1);
+    const atual = segmentoPeloNome(html, "Em contato");
+    expect(atual).toContain('aria-current="step"');
+    expect(atual).toContain("box-shadow:inset 0 0 0 2px var(--info)");
+    expect(atual).toContain("color:var(--info-text)");
+    expect(segmentoPeloNome(html, "Novo")).toContain("color-mix(");
+    expect(segmentoPeloNome(html, "Avaliação")).toContain("bg-surface-4");
+    expect(segmentoPeloNome(html, "Não fechou")).toContain("bg-surface-4");
+    // Icone, nome e cor em cada uma; a regua, sem depender de cor.
+    expect(atual).toContain("lucide-message-square-text");
+    expect(segmentoPeloNome(html, "Avaliação")).toContain(
+      "com régua de follow-up",
+    );
+    expect(segmentoPeloNome(html, "Avaliação")).toContain(
+      'title="Avaliação, régua de follow-up ligada: Régua da avaliação"',
+    );
+  });
+
+  it("em Perdido, a de papel perdido é a atual", () => {
+    const html = gaveta(lead({ funnel_stage: "perdido" }));
+    expect(segmentoPeloNome(html, "Não fechou")).toContain(
+      'aria-current="step"',
+    );
+    expect(html.match(/aria-current="step"/g)).toHaveLength(1);
+  });
+
+  it("escolher na faixa segue as mesmas regras: sem régua grava com um id; Perdido e régua não gravam direto", () => {
+    gaveta(lead());
+    const faixa = ultimo(capturado.faixas, "a faixa das etapas");
+    expect(faixa.jornada).toEqual(JORNADA);
+    expect(faixa.reguas).toEqual(REGUAS);
+    expect(faixa.etapaAtual).toBe("novo");
+    faixa.aoEscolher(PERDIDO, null);
+    faixa.aoEscolher(AVALIACAO, null);
+    expect(acoes.mudarEtapaAction).not.toHaveBeenCalled();
+    faixa.aoEscolher(EM_CONTATO, null);
+    expect(acoes.mudarEtapaAction).toHaveBeenCalledTimes(1);
     expect(acoes.mudarEtapaAction).toHaveBeenCalledWith({
       contact_ids: [MARIA],
       etapa: "em_contato",
     });
+  });
+
+  it("tocar num segmento entrega a etapa e o botão; tocar na atual não faz nada", () => {
+    const aoEscolher = vi.fn();
+    const botao = { focus: () => undefined };
+    const arvore = FaixaDeEtapas({
+      etapaAtual: "novo",
+      jornada: JORNADA,
+      reguas: REGUAS,
+      podeEditar: true,
+      dica: DICA,
+      aoEscolher,
+    });
+    const tocar = (nome: string) =>
+      (
+        opcaoDaEtapa(arvore, nome).props.onClick as (evento: {
+          currentTarget: unknown;
+        }) => void
+      )({ currentTarget: botao });
+    tocar("Novo");
+    tocar("Avaliação");
+    tocar("Não fechou");
+    expect(aoEscolher.mock.calls).toEqual([
+      [AVALIACAO, botao],
+      [PERDIDO, botao],
+    ]);
   });
 
   it("Etiquetas do lead: o X em cada chip, com 40px de alvo, e o + com o painel", () => {
@@ -844,16 +929,18 @@ describe("gaveta do lead", () => {
     botaoPeloNome(html, "Etiquetar Maria Lima");
   });
 
-  it("sem permissão: seletor, X e + visíveis, desabilitados e com a dica", () => {
+  it("sem permissão: faixa, X e + visíveis, desabilitados e com a dica", () => {
     const html = gaveta(lead({ tags: ["Cliente"] }), { podeEditar: false });
-    for (const nome of [
-      "Mudar etapa de Maria Lima, agora em Novo",
-      "Etiquetar Maria Lima",
-    ]) {
-      const botao = botaoPeloNome(html, nome);
-      expect(desabilitado(botao), nome).toBe(true);
-      expect(dicaDe(botao), nome).toBe(DICA);
+    const mais = botaoPeloNome(html, "Etiquetar Maria Lima");
+    expect(desabilitado(mais)).toBe(true);
+    expect(dicaDe(mais)).toBe(DICA);
+    // Toda etapa continua legivel (a atual marcada), sem nenhuma tocavel.
+    for (const nome of ["Novo", "Em contato", "Avaliação", "Não fechou"]) {
+      const segmento = segmentoPeloNome(html, nome);
+      expect(desabilitado(segmento), nome).toBe(true);
+      expect(dicaDe(segmento), nome).toBe(DICA);
     }
+    expect(segmentoPeloNome(html, "Novo")).toContain('aria-current="step"');
     // O X aparece, desabilitado, dentro da dica que envolve o chip.
     expect(html).toMatch(
       new RegExp(

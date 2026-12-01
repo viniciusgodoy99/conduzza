@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -24,7 +22,7 @@ import { DICA_RECEPCAO, ITEM_ATIVO, VERSAO_2 } from "./tela-fixtures";
 // cartoes de radio com o proprio Salvar, versionado no rascunho) e o cartao
 // "Urgência" (so o texto nesta rodada; a chave do aviso do SAMU e da AG6c),
 // os dois com o ladrilho decorativo; o gatilho obrigatorio da emergencia na
-// lista travada; o "o que mudou" da passagem; o cenario do simulador; e a
+// lista travada; o "o que mudou" da passagem; e a
 // recepcao vendo tudo travado, com a dica. O audio ("Entender áudio") fica
 // fora desta rodada: a aba Habilidades nao muda. Tudo renderizado no
 // servidor; nada aqui chama acao nem rede.
@@ -47,7 +45,6 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -62,7 +59,7 @@ const { chavesDosFormularios, PainelDoAgente } =
   await import("@/components/agente/painel-do-agente");
 const { comAPassagem, NADA_NAO_SALVO, formulariosNaoSalvos } =
   await import("@/components/agente/nao-salvo");
-const { CENARIOS_DO_SIMULADOR, TEXTOS_DA_PASSAGEM, TEXTOS_DA_URGENCIA } =
+const { TEXTOS_DA_PASSAGEM, TEXTOS_DA_URGENCIA } =
   await import("@/components/agente/textos");
 const { configDeTeste, dadosDeTeste } = await import("./tela-fixtures");
 
@@ -479,20 +476,10 @@ describe("aba Regras e limites com a AG6a", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Simulador, habilidades e textos
+// Habilidades e textos
 // ---------------------------------------------------------------------------
 
-describe("simulador, habilidades e textos da AG6a", () => {
-  it("o cenário do sinal de emergência, sem dado de paciente", () => {
-    const cenario = CENARIOS_DO_SIMULADOR.find((c) => c.chave === "urgencia");
-    expect(cenario?.rotulo).toBe("Paciente com sinal de emergência");
-    expect(cenario?.mensagem).toMatch(/falta de ar/);
-    // A acao aceita o mesmo cenario (o enum CENARIOS confere os dois).
-    expect(readFileSync("app/(app)/agente/actions.ts", "utf8")).toMatch(
-      /"urgencia",/,
-    );
-  });
-
+describe("habilidades e textos da AG6a", () => {
   // [AG6b mídia] início
   // Ate a AG6b, este teste exigia a AUSENCIA de "Entender áudio" (o audio
   // ficava fora da AG6a). A AG6b o traz (desenho da AG6b, secao 6): a aba

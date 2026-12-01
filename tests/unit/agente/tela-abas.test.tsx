@@ -92,6 +92,8 @@ describe("textos da tela", () => {
       "habilidades",
       "conhecimento",
       "regras",
+      // 01/12/2026 (decisao do dono).
+      "prompt",
       "whatsapp",
       "versoes",
     ]);
@@ -100,6 +102,8 @@ describe("textos da tela", () => {
       "habilidades",
       "conhecimento",
       "regras",
+      // 01/12/2026 (decisao do dono).
+      "prompt",
       "whatsapp",
       "instrucoes",
       "versoes",
@@ -168,10 +172,10 @@ describe("textos da tela", () => {
     const T = TEXTOS_DO_AGENTE;
     expect(T.publicado).toBe("Alterações publicadas.");
     expect(T.publicarDescricao).toBe(
-      "A nova versão fica guardada em Versões e passa a valer nas conversas quando o assistente for ligado no WhatsApp. O simulador sempre usa o rascunho.",
+      "A nova versão fica guardada em Versões e passa a valer nas conversas quando o assistente for ligado no WhatsApp.",
     );
-    // o simulador sempre usa o rascunho: a publicada nunca vale nele
-    expect(T.publicarDescricao).not.toMatch(/valer no simulador/);
+    // o simulador saiu em 01/12/2026: a descricao nao fala mais dele
+    expect(T.publicarDescricao).not.toMatch(/simulador/);
     expect(T.publicarDescricao).not.toMatch(/já usa|todas as conversas/);
     expect(T.restaurarDescricao).toContain("instruções da equipe Conduzza");
     expect(T.restaurarDescricao).toContain(
@@ -234,7 +238,7 @@ describe("Persona", () => {
     });
   });
 
-  it("vazio vira nulo e texto de recepção passa", () => {
+  it("vazio vira nulo (a frase, vazia: sem aviso) e texto de recepção passa", () => {
     const r = personaDaTelaSchema.safeParse({
       nome: " Ana ",
       tom: "formal",
@@ -250,7 +254,7 @@ describe("Persona", () => {
       usarEmoji: true,
       saudacao: "Olá! Aqui é a recepção.",
       encerramento: null,
-      fraseDoAssistente: null,
+      fraseDoAssistente: "",
     });
   });
 
@@ -293,14 +297,18 @@ describe("Persona", () => {
     ).toBe(true);
   });
 
-  it("a prévia junta saudação, a frase de assistente virtual, o exemplo do tom e o encerramento", () => {
+  it("a prévia junta saudação, a frase de assistente virtual e o exemplo do tom; o encerramento fica fora", () => {
     const valores = valoresDaPersona(
       configDeTeste({ encerramento: "Até breve!" }),
     );
-    // Sem a frase da clinica, a previa mostra a padrao.
-    expect(valores.fraseDoAssistente).toBe("");
+    // Sem a frase da clinica (nunca escrita), o campo vem com a padrao.
+    expect(valores.fraseDoAssistente).toBe(FRASE_DO_ASSISTENTE_VIRTUAL);
     expect(textoDaPrevia(valores)).toBe(
-      `Olá! Aqui é a recepção.\n\n${FRASE_DO_ASSISTENTE_VIRTUAL}\n\n${EXEMPLO_DO_TOM.cordial}\n\nAté breve!`,
+      `Olá! Aqui é a recepção.\n\n${FRASE_DO_ASSISTENTE_VIRTUAL}\n\n${EXEMPLO_DO_TOM.cordial}`,
+    );
+    // Campo apagado (01/12/2026): sem aviso.
+    expect(textoDaPrevia({ ...valores, fraseDoAssistente: "" })).toBe(
+      `Olá! Aqui é a recepção.\n\n${EXEMPLO_DO_TOM.cordial}`,
     );
     expect(
       textoDaPrevia({
@@ -336,11 +344,14 @@ describe("Persona", () => {
     expect(texto(html)).toContain("3/40");
     expect(texto(html)).toContain("Como o paciente vê");
     expect(html).toContain("Pré-visualização da mensagem");
-    // A frase de assistente virtual (09/11/2026): em branco, a padrao aparece
-    // no campo (placeholder) e na previa.
+    // A frase de assistente virtual (09/11/2026): nunca escrita, a padrao vem
+    // preenchida no campo (01/12/2026), sem placeholder.
     expect(texto(html)).toContain("Frase de assistente virtual");
-    expect(texto(html)).toContain("0/300");
-    expect(html).toContain(`placeholder="${FRASE_DO_ASSISTENTE_VIRTUAL}"`);
+    expect(texto(html)).toContain(
+      `${Array.from(FRASE_DO_ASSISTENTE_VIRTUAL).length}/300`,
+    );
+    expect(html).not.toContain(`placeholder="${FRASE_DO_ASSISTENTE_VIRTUAL}"`);
+    expect(texto(html)).toContain("Em branco, não sai aviso.");
     // emoji em Checkbox (so vale ao salvar e publicar, C31)
     expect(html).toMatch(/role="checkbox"/);
   });
@@ -832,6 +843,7 @@ describe("edição não salva (achados 10 e 27)", () => {
       publico: 0,
       regras: 0,
       agenda: 0,
+      prompt: 0,
       instrucoes: 0,
     });
   });

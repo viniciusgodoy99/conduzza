@@ -252,6 +252,35 @@ describe("arrasto do fundo do quadro", () => {
     expect(quadro.scrollLeft).toBe(0);
   });
 
+  it("na barra de rolagem da coluna (que rola por dentro) quem rola é o navegador", () => {
+    const { quadro, fundo } = montarQuadro();
+    // A lista de cartoes da coluna: 220px de conteudo a partir de x 600 e
+    // mais alta do que cabe, entao a barra vertical fica de 820 em diante.
+    const lista = Object.assign(no(fundo.coluna), {
+      scrollHeight: 2000,
+      clientHeight: 500,
+      clientWidth: 220,
+      clientLeft: 0,
+      getBoundingClientRect: () => ({ left: 600 }),
+    });
+    expect(arrastar(quadro, lista, 824, 400)).toEqual([]);
+    expect(quadro.capturas).toEqual([]);
+    // Entre os cartoes da mesma lista, o fundo continua arrastando.
+    expect(arrastar(quadro, lista, 700, 400)).toEqual([true, false]);
+    // Lista que nao rola (cabe inteira) nao tem barra: arrasta em toda ela.
+    const curta = Object.assign(no(fundo.coluna), {
+      scrollHeight: 300,
+      clientHeight: 500,
+      clientWidth: 220,
+      clientLeft: 0,
+      getBoundingClientRect: () => ({ left: 600 }),
+    });
+    expect(arrastar(montarQuadro().quadro, curta, 824, 400)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it("botão já solto sem pointerup (menu de contexto) encerra o arrasto", () => {
     const { quadro, fundo } = montarQuadro();
     const mudancas: boolean[] = [];
@@ -527,9 +556,9 @@ describe("o quadro na tela de Leads", () => {
     const tela = quadroNaTela();
     // Mesmo vao entre faixa e quadro, mesmo respiro e dois quadrados de 40px.
     expect(esqueleto).toMatch(
-      /^<div aria-hidden="true" class="flex flex-col gap-1">/,
+      /^<div aria-hidden="true" class="flex min-h-0 flex-1 flex-col gap-1">/,
     );
-    expect(tela).toMatch(/^<div class="flex flex-col gap-1">/);
+    expect(tela).toMatch(/^<div class="flex min-h-0 flex-1 flex-col gap-1">/);
     expect(esqueleto).toMatch(
       /<div class="flex items-center gap-2 pt-2 pb-1">/,
     );
@@ -537,5 +566,21 @@ describe("o quadro na tela de Leads", () => {
       /<div class="[^"]*flex items-center gap-2 [^"]*pt-2 pb-1">/,
     );
     expect(esqueleto.match(/size-10 rounded-md/g)).toHaveLength(2);
+  });
+
+  it("o quadro e o esqueleto vão até o pé da tela, com o mesmo mínimo, e as colunas rolam por dentro", () => {
+    const esqueleto = renderToStaticMarkup(<ColunasCarregando colunas={8} />);
+    const tela = quadroNaTela();
+    // Uma linha so, na altura do quadro (minmax(0, 1fr)), com 360px de
+    // minimo nos dois.
+    for (const html of [esqueleto, tela]) {
+      expect(html).toMatch(
+        /<div[^>]*class="[^"]*grid [^"]*min-h-\[360px\] flex-1 [^"]*grid-rows-1 /,
+      );
+    }
+    // A lista de cartoes da coluna rola por dentro.
+    expect(tela).toMatch(
+      /<section[^>]*class="flex min-h-0 [^"]*"[^>]*>.*<div class="[^"]*min-h-0 flex-1 [^"]*overflow-y-auto/,
+    );
   });
 });

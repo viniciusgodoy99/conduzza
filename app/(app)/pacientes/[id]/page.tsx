@@ -178,75 +178,10 @@ export default async function FichaPacientePage({
         </Link>
       </Button>
 
-      <CabecalhoPaciente contato={ficha.contato} etiquetas={etiquetas} />
-      <AvisoCelular />
-      {soDaSuaAgenda ? (
-        <Aviso tom="info" role="note">
-          Você vê só as consultas da sua agenda.
-        </Aviso>
-      ) : null}
-      <IndicadoresPaciente
-        indicadores={indicadoresDe(agregados)}
-        soDaSuaAgenda={soDaSuaAgenda}
-      />
-
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <LinhaDoTempo
-          consultas={ficha.consultas}
-          timezone={active.timezone}
-          contactId={ficha.contato.id}
-          podeAgendar={podeAgendar}
-          dicaAgendar={dicaAgendar}
-          soDaSuaAgenda={soDaSuaAgenda}
-        />
-        <div className="grid gap-4">
-          <AtividadesDaFicha
-            clinicId={active.clinicId}
-            contato={{
-              id: ficha.contato.id,
-              nome: ficha.contato.name,
-              telefone: ficha.contato.phone_e164,
-            }}
-            atividades={atividades}
-            equipe={equipe}
-            timezone={active.timezone}
-            podeEditar={podeEditar}
-            dica={dica}
-            agoraInicial={agora.toISOString()}
-          />
-          <DadosCadastrais
-            contato={ficha.contato}
-            convenios={catalogo.convenios.map((convenio) => ({
-              id: convenio.id,
-              name: convenio.name,
-            }))}
-            podeEditar={podeEditar}
-            dica={dica}
-          />
-          <DocumentosDoPaciente
-            documentos={documentos}
-            timezone={active.timezone}
-          />
-          <PacotesPaciente
-            contactId={ficha.contato.id}
-            pacotes={ficha.pacotes}
-            pacotesDoCatalogo={pacotesDoCatalogo}
-            pacotesCadastrados={catalogo.pacotes.length}
-            saldosQueJaDescontaram={saldosQueJaDescontaram}
-            hojeNaClinica={hojeNaClinica}
-            podeEditar={podeEditar}
-            dica={dica}
-            podeCancelarVenda={papel === "admin" || papel === "gestor"}
-            dicaCancelarVenda="Só administrador e gestor cancelam venda de pacote"
-          />
-          <AutorizacaoMensagens
-            contactId={ficha.contato.id}
-            consentimento={ficha.consentimento}
-            timezone={active.timezone}
-            podeEditar={podeEditar}
-            dica={dica}
-          />
-          <OrigemPaciente contato={ficha.contato} timezone={active.timezone} />
+      <CabecalhoPaciente
+        contato={ficha.contato}
+        etiquetas={etiquetas}
+        acoes={
           <AcoesPaciente
             clinicId={active.clinicId}
             contactId={ficha.contato.id}
@@ -267,6 +202,80 @@ export default async function FichaPacientePage({
               ficha.consentimento.revoked_at === null
             }
             soDaSuaAgenda={soDaSuaAgenda}
+          />
+        }
+      />
+      <AvisoCelular />
+      {soDaSuaAgenda ? (
+        <Aviso tom="info" role="note">
+          Você vê só as consultas da sua agenda.
+        </Aviso>
+      ) : null}
+      <IndicadoresPaciente
+        indicadores={indicadoresDe(agregados)}
+        soDaSuaAgenda={soDaSuaAgenda}
+      />
+
+      {/* Coluna larga: o cadastro, as consultas e os pacotes; a estreita, o
+          que se consulta de relance (01/12/2026, pedido do dono). */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid min-w-0 gap-4">
+          <DadosCadastrais
+            contato={ficha.contato}
+            convenios={catalogo.convenios.map((convenio) => ({
+              id: convenio.id,
+              name: convenio.name,
+            }))}
+            podeEditar={podeEditar}
+            dica={dica}
+          />
+          <LinhaDoTempo
+            consultas={ficha.consultas}
+            timezone={active.timezone}
+            contactId={ficha.contato.id}
+            podeAgendar={podeAgendar}
+            dicaAgendar={dicaAgendar}
+            soDaSuaAgenda={soDaSuaAgenda}
+          />
+          <PacotesPaciente
+            contactId={ficha.contato.id}
+            pacotes={ficha.pacotes}
+            pacotesDoCatalogo={pacotesDoCatalogo}
+            pacotesCadastrados={catalogo.pacotes.length}
+            saldosQueJaDescontaram={saldosQueJaDescontaram}
+            hojeNaClinica={hojeNaClinica}
+            podeEditar={podeEditar}
+            dica={dica}
+            podeCancelarVenda={papel === "admin" || papel === "gestor"}
+            dicaCancelarVenda="Só administrador e gestor cancelam venda de pacote"
+          />
+        </div>
+        <div className="grid min-w-0 gap-4">
+          <AtividadesDaFicha
+            clinicId={active.clinicId}
+            contato={{
+              id: ficha.contato.id,
+              nome: ficha.contato.name,
+              telefone: ficha.contato.phone_e164,
+            }}
+            atividades={atividades}
+            equipe={equipe}
+            timezone={active.timezone}
+            podeEditar={podeEditar}
+            dica={dica}
+            agoraInicial={agora.toISOString()}
+          />
+          <AutorizacaoMensagens
+            contactId={ficha.contato.id}
+            consentimento={ficha.consentimento}
+            timezone={active.timezone}
+            podeEditar={podeEditar}
+            dica={dica}
+          />
+          <OrigemPaciente contato={ficha.contato} timezone={active.timezone} />
+          <DocumentosDoPaciente
+            documentos={documentos}
+            timezone={active.timezone}
           />
         </div>
       </div>

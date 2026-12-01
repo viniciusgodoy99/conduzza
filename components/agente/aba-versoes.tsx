@@ -43,8 +43,7 @@ import type { Mudanca } from "@/lib/domain/agente/config";
 
 /**
  * A ultima versao publicada: 3 camadas (icone, rotulo e cor). "Última
- * publicada" quando nenhuma conversa de verdade usa a versao (o simulador
- * usa SEMPRE o rascunho, achado 30).
+ * publicada" quando nenhuma conversa de verdade usa a versao (achado 30).
  */
 export const VERSAO_EM_USO: StatusDefinition = {
   label: "Última publicada",

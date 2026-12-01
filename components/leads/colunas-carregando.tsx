@@ -8,9 +8,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 // mesmo vao da FaixaDeRolagem do kanban-board: antes de medir, o Kanban
 // mostra a faixa (LIMITES_ANTES_DE_MEDIR), entao o quadro nao desce quando a
 // lista chega.
+//
+// Altura (01/12/2026): como o quadro real, ocupa a altura que sobra e as
+// colunas vao ate o pe, com o mesmo minimo de 360px.
 export function ColunasCarregando({ colunas }: { colunas: number }) {
   return (
-    <div aria-hidden className="flex flex-col gap-1">
+    <div aria-hidden className="flex min-h-0 flex-1 flex-col gap-1">
       <div className="flex items-center gap-2 pt-2 pb-1">
         <div className="flex items-center gap-1">
           <Skeleton className="size-10 rounded-md" />
@@ -18,11 +21,11 @@ export function ColunasCarregando({ colunas }: { colunas: number }) {
         </div>
         <Skeleton className="h-3 w-64 max-w-full" />
       </div>
-      <div className="grid auto-cols-[minmax(228px,1fr)] grid-flow-col items-start gap-3 overflow-x-hidden pb-2">
+      <div className="grid min-h-[360px] flex-1 auto-cols-[minmax(228px,1fr)] grid-flow-col grid-rows-1 gap-3 overflow-x-hidden pb-2">
         {Array.from({ length: Math.max(colunas, 1) }).map((_, coluna) => (
           <div
             key={coluna}
-            className="flex min-h-[320px] flex-col gap-[9px] rounded-card bg-surface-4 p-2.5"
+            className="flex min-h-0 flex-col gap-[9px] overflow-hidden rounded-card bg-surface-4 p-2.5"
           >
             <div className="grid gap-1">
               <div className="flex h-7 items-center gap-2 px-1">

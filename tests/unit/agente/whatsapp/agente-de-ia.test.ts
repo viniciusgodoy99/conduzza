@@ -13,7 +13,9 @@ import {
   avisosAoLigar,
   conversasAbertasDoTelefone,
   dicasDaIa,
+  ESCOLHAS_DA_IA,
   escolhaAtual,
+  escolhaNoSeletor,
   estadoDaIa,
   estadoDoNumero,
   estadoDoTelefone,
@@ -34,6 +36,7 @@ import {
   oQueNaoDeuParaConferir,
   porQueNaoAciona,
   quantosTelefonesLigados,
+  ROTULO_DA_ESCOLHA,
   rotuloDoLinkDaConversa,
   rotuloDoNumeroLigado,
   rotuloDoTelefoneLigado,
@@ -250,10 +253,25 @@ describe("escolha e modo", () => {
     expect(escolhaAtual(liberacao({ liberada: false }))).toBe("desligado");
     expect(escolhaAtual(liberacao({ modo: "simulador" }))).toBe("simulador");
     expect(escolhaAtual(liberacao({ modo: "contatos" }))).toBe("equipe");
+    // O simulador saiu em 01/12/2026: a aba grava a equipe e, desde o mesmo
+    // dia (decisao do dono), a producao.
     expect(MODO_DA_ESCOLHA).toEqual({
-      simulador: "simulador",
       equipe: "contatos",
+      producao: "numero_inteiro",
     });
+  });
+
+  it("o seletor nao tem mais o Só simulador; o valor antigo do banco aparece como Desligado", () => {
+    expect(ESCOLHAS_DA_IA).toEqual(["desligado", "equipe", "producao"]);
+    expect(ROTULO_DA_ESCOLHA).toEqual({
+      desligado: "Desligado",
+      equipe: "Conversar com a equipe",
+      producao: "Atendendo os contatos",
+    });
+    expect(escolhaNoSeletor("simulador")).toBe("desligado");
+    for (const escolha of ESCOLHAS_DA_IA) {
+      expect(escolhaNoSeletor(escolha)).toBe(escolha);
+    }
   });
 });
 
@@ -575,7 +593,7 @@ describe("teto e dicas", () => {
     expect(textoDoTeto(null)).toBeNull();
   });
 
-  it("sem permissão: tudo com a dica do administrador; a produção só pelo Painel geral", () => {
+  it("sem permissão: tudo com a dica do administrador; a produção pela aba, com o mínimo (01/12/2026)", () => {
     expect(
       dicasDaIa({
         podeEditar: false,
@@ -586,7 +604,7 @@ describe("teto e dicas", () => {
       modo: TEXTOS_DA_IA.semPermissao,
       escolha: TEXTOS_DA_IA.semPermissao,
       equipe: TEXTOS_DA_IA.semPermissao,
-      producao: TEXTOS_DA_IA.producaoSoPeloPainel,
+      producao: TEXTOS_DA_IA.semPermissao,
       numero: TEXTOS_DA_IA.semPermissao,
       telefone: TEXTOS_DA_IA.semPermissao,
       excluir: TEXTOS_DA_IA.semPermissao,
@@ -610,7 +628,7 @@ describe("teto e dicas", () => {
       modo: null,
       escolha: null,
       equipe: TEXTOS_DA_IA.faltaParaAEquipe,
-      producao: TEXTOS_DA_IA.producaoSoPeloPainel,
+      producao: null,
       numero: null,
       telefone: null,
       // onda 2: excluir, o "Usar mesmo assim" (P3) e a pausa ficam com o
@@ -637,47 +655,36 @@ describe("teto e dicas", () => {
       modo: null,
       escolha: null,
       equipe: TEXTOS_DA_IA.faltaParaAEquipe,
-      producao: TEXTOS_DA_IA.producaoSoPeloPainel,
+      producao: null,
       numero: null,
       telefone: null,
       excluir: null,
       forcar: null,
       pausa: null,
     });
-    // Em producao: "Conversar com a equipe" so pelo Painel geral (ate para
-    // o super admin, na aba), e a opcao da producao nao tem dica (e a
-    // escolhida).
-    const emProducao = dicasDaIa({
-      podeEditar: true,
-      superAdmin: true,
-      faltasParaAEquipe: [],
-      emProducao: true,
-    });
-    expect(emProducao.equipe).toBe(TEXTOS_DA_IA.emProducaoSoPeloPainel);
-    expect(emProducao.producao).toBeNull();
-    expect(emProducao.escolha).toBeNull();
-    // Revisao da onda 2: em producao o seletor inteiro fica preso, para o
-    // administrador e para o super admin (so o Painel geral muda o modo;
-    // a clinica para pelo Pausar). Desligar numero e telefone segue livre.
-    expect(emProducao.modo).toBe(TEXTOS_DA_IA.emProducaoSoPeloPainel);
+    // Sem versao publicada ou numero, a producao diz o que falta.
+    expect(
+      dicasDaIa({
+        podeEditar: true,
+        superAdmin: false,
+        faltasParaAEquipe: [],
+        faltaParaProducao: true,
+      }).producao,
+    ).toBe(TEXTOS_DA_IA.faltaParaProducao);
+    // Em producao (01/12/2026): o administrador muda o modo e liga numero
+    // por aqui; a opcao da producao nao tem dica (e a escolhida).
     const doAdministrador = dicasDaIa({
       podeEditar: true,
       superAdmin: false,
       faltasParaAEquipe: [],
       emProducao: true,
+      faltaParaProducao: true,
     });
-    expect(doAdministrador.modo).toBe(TEXTOS_DA_IA.emProducaoSoPeloPainel);
-    expect(doAdministrador.escolha).toBeNull();
+    expect(doAdministrador.modo).toBeNull();
+    expect(doAdministrador.equipe).toBeNull();
+    expect(doAdministrador.producao).toBeNull();
+    expect(doAdministrador.numero).toBeNull();
     expect(doAdministrador.pausa).toBeNull();
-    // Em produção, ligar número fica com a equipe Conduzza (cada número
-    // ligado atende todos os contatos dele); o super admin liga.
-    expect(doAdministrador.numero).toBe(
-      TEXTOS_DA_IA.numeroEmProducaoSoPelaEquipe,
-    );
-    expect(emProducao.numero).toBeNull();
-    expect(TEXTOS_DA_IA.emProducaoSoPeloPainel).toContain(
-      "Para parar agora, use Pausar o assistente.",
-    );
   });
 
   it("aviso do diálogo de ligar: as travas que dizem não", () => {
@@ -715,17 +722,6 @@ describe("teto e dicas", () => {
       TEXTOS_DA_IA.motivos.motor_parado,
       TEXTOS_DA_IA.avisoTelefoneInvalido,
     ]);
-    // no "Só simulador", só o ambiente e o interruptor contam
-    expect(
-      avisosAoLigar({
-        ...pronto,
-        interruptorLigado: false,
-        versaoPublicada: null,
-        motorParado: true,
-        temTelefoneInvalido: true,
-        modo: "simulador",
-      }),
-    ).toEqual([TEXTOS_DA_IA.motivos.interruptor]);
   });
 
   it("o teto explicado sem jargão do canal oficial", () => {
@@ -1904,8 +1900,7 @@ describe("onda 2: textos da aba na Tela 6 (item 8)", () => {
     const textos = [
       TEXTOS_DA_IA.valeNaHora,
       TEXTOS_DA_IA.soAdministradorEGestor,
-      TEXTOS_DA_IA.producaoSoPeloPainel,
-      TEXTOS_DA_IA.emProducaoSoPeloPainel,
+      TEXTOS_DA_IA.faltaParaProducao,
       TEXTOS_DA_IA.pausaExplicacao,
       TEXTOS_DA_IA.retomarTexto,
       TEXTOS_DA_IA.telefonesEmProducao,

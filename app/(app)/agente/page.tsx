@@ -24,12 +24,9 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Card } from "@/components/ui/card";
 // [AG6b mídia] início
 import { midiaNoServidor } from "@/lib/agente/midia-no-servidor";
+import { TEXTO_FIXO_DO_AGENTE, VERSAO_DO_PROMPT } from "@/lib/agente/prompt";
 // [AG6b mídia] fim
 import { carregarExtrasDoPainel } from "@/lib/agente/painel";
-import {
-  motivoParaNaoSimular,
-  TEXTOS_DO_SIMULADOR,
-} from "@/lib/agente/simulador";
 import { getSessionContext } from "@/lib/auth/active-clinic";
 import { comMudancaDasInstrucoes } from "@/lib/domain/agente/config";
 import { corDoNumero } from "@/lib/domain/cor-do-numero";
@@ -48,7 +45,6 @@ import {
   configDaIaDaRequisicao,
   fetchLiberacaoDaIa,
 } from "@/lib/queries/ia-liberacao";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 // Agente de IA (Tela 6). So existe nas clinicas com o agente habilitado
@@ -65,11 +61,8 @@ import { createClient } from "@/lib/supabase/server";
 // (lib/agente/painel, cada parte com o proprio erro): se o rascunho muda as
 // instrucoes e quais versoes as mudaram, sem o texto, para TODOS os papeis
 // (a linha "Instruções da equipe Conduzza"; achados 16, 25, 28, 35 e 38), e
-// a Previa do prompt so para o super admin. Para quem configura
-// (administrador, gestor e super admin), o motivo de o simulador nao
-// responder (ambiente, interruptor, liberacao, teto), conferido de novo pela
-// acao a cada rodada. Leitura que falha vira o erro da tela (ou da parte),
-// nunca um painel vazio que parece verdade.
+// a Previa do prompt so para o super admin. Leitura que falha vira o erro da
+// tela (ou da parte), nunca um painel vazio que parece verdade.
 //
 // Cadastro para o agente (AG1): para quem configura (administrador, gestor
 // e super admin), o cartao "Prontidao do cadastro" acima do painel, lido
@@ -100,11 +93,6 @@ import { createClient } from "@/lib/supabase/server";
 // forcados (a RLS so entrega a quem configura), monta a aba no servidor e
 // decide com as MESMAS leituras o "Em uso no WhatsApp" do rodape (D39). A
 // recepcao recebe so a linha de quem cuida, sem leitura nenhuma.
-
-// O simulador roda o turno do agente dentro da Server Action desta rota
-// (lib/agente/laco.ts: ate 45 s de turno, mais o filtro), e a action herda
-// o limite da pagina.
-export const maxDuration = 60;
 
 async function seguro<T>(promessa: Promise<T>): Promise<T | null> {
   try {
@@ -263,15 +251,6 @@ function emUsoNoWhatsapp(aba: DadosDaAbaWhatsapp): boolean {
   }
 }
 
-/** Nulo: pode tentar (a acao confere de novo a cada rodada). */
-async function motivoDoSimulador(clinicId: string): Promise<string | null> {
-  try {
-    return await motivoParaNaoSimular(createAdminClient(), clinicId);
-  } catch {
-    return TEXTOS_DO_SIMULADOR.naoConferiu;
-  }
-}
-
 export default async function AgentePage({
   searchParams,
 }: {
@@ -345,7 +324,7 @@ export default async function AgentePage({
     recusadoPelasRegrasDeHoje,
   ).catch(() => null);
   // [AG7 preparo] fim
-  const [lido, versoes, extras, motivo, abaWhatsapp] = await Promise.all([
+  const [lido, versoes, extras, abaWhatsapp] = await Promise.all([
     seguro(
       fetchConfigDoAgente(supabase, clinicId, { lerInstrucoes: superAdmin }),
     ),
@@ -358,8 +337,6 @@ export default async function AgentePage({
       superAdmin,
       agoraMs: Date.now(),
     }),
-    // A recepcao nao usa o simulador: nem se confere.
-    podeEditar ? motivoDoSimulador(clinicId) : Promise.resolve(null),
     // A aba WhatsApp e o "Em uso no WhatsApp" (D39): a RLS da liberacao so
     // mostra a quem configura; para a recepcao, nem se pergunta. Na aba, so
     // o administrador da clinica e o super admin mudam (o gestor ve).
@@ -427,7 +404,9 @@ export default async function AgentePage({
         TEXTOS_DO_AGENTE.semPermissao),
     superAdmin,
     previaDoPrompt: superAdmin ? extras.previa : null,
-    motivoDoSimulador: motivo,
+    promptPadrao: TEXTO_FIXO_DO_AGENTE,
+    versaoDoPromptPadrao: VERSAO_DO_PROMPT,
+    podeEditarPrompt: superAdmin || active.role === "admin",
     emUsoNoWhatsapp: emUso,
     // [AG6b mídia] o audio, a foto e o documento ja valem no servidor? So as
     // constantes da calibragem, calculadas aqui:

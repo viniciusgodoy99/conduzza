@@ -77,7 +77,9 @@ export function dadosDeTeste(
     dicaSemPermissao: null,
     superAdmin: false,
     previaDoPrompt: null,
-    motivoDoSimulador: null,
+    promptPadrao: "Você é a recepcionista virtual de teste.",
+    versaoDoPromptPadrao: "agente-000000000000",
+    podeEditarPrompt: true,
     emUsoNoWhatsapp: false,
     ...campos,
   };

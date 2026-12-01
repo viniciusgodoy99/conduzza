@@ -1179,13 +1179,14 @@ describe("schemas da persona, da base e das instrucoes", () => {
       encerramento: " Até logo! ",
       fraseDoAssistente: "  ",
     });
+    // A frase em branco fica vazia (sem aviso, 01/12/2026), nao nula (a padrao).
     expect(lida).toEqual({
       nome: "Ana Clara",
       tom: "proximo",
       usarEmoji: true,
       saudacao: null,
       encerramento: "Até logo!",
-      fraseDoAssistente: null,
+      fraseDoAssistente: "",
     });
     expect(personaParaOBanco(lida)).toEqual({
       agent_name: "Ana Clara",
@@ -1193,7 +1194,7 @@ describe("schemas da persona, da base e das instrucoes", () => {
       use_emoji: true,
       greeting: null,
       closing: "Até logo!",
-      frase_do_assistente: null,
+      frase_do_assistente: "",
     });
   });
 
@@ -1772,7 +1773,7 @@ describe("leitura do banco", () => {
       publico: null,
       // AG3: colunas fora do select (ou antes da migration) leem falso,
       // como as versoes de antes da migration 20261027120000.
-      dadosExigidos: { nomeCompleto: false, nascimento: false, cpf: false },
+      dadosExigidos: { nomeCompleto: false, nascimento: false, cpf: false, carteirinha: false },
       // AG4: colunas fora do select (ou antes da migration) leem nulo.
       prazos: { cancelarHoras: null, remarcarHoras: null },
       // [AG6 passagem] início
@@ -1780,6 +1781,11 @@ describe("leitura do banco", () => {
       regras: { passagemPara: "fila", avisoDeUrgencia: false },
       // [AG6 passagem] fim
       instrucoes: "Seja breve.",
+      // 01/12/2026: colunas fora do select leem os padroes (nulos).
+      prompt: null,
+      promptPadraoVersao: null,
+      modelo: null,
+      esforco: null,
       base,
     });
   });
@@ -1861,7 +1867,7 @@ describe("leitura do banco", () => {
       agenda: { antecedenciaHoras: null, horizonteDias: null },
       publico: null,
       // AG3 (D-6): o padrao da coluna para a primeira versao da clinica.
-      dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: false },
+      dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: false, carteirinha: false },
       // AG4 (D-24): os prazos nascem vazios.
       prazos: { cancelarHoras: null, remarcarHoras: null },
       // [AG6 passagem] início
@@ -1869,6 +1875,11 @@ describe("leitura do banco", () => {
       regras: { passagemPara: "fila", avisoDeUrgencia: false },
       // [AG6 passagem] fim
       instrucoes: null,
+      // 01/12/2026: o prompt, o modelo e o raciocinio nascem nos padroes.
+      prompt: null,
+      promptPadraoVersao: null,
+      modelo: null,
+      esforco: null,
       base: [],
     });
   });
@@ -2031,11 +2042,14 @@ describe("dados para marcar consulta (AG3)", () => {
       "nomeCompleto",
       "nascimento",
       "cpf",
+      // 01/12/2026 (decisao do dono).
+      "carteirinha",
     ]);
     expect(DADOS_EXIGIDOS.map((d) => d.rotulo)).toEqual([
       "Nome completo",
       "Data de nascimento",
       "CPF",
+      "Carteirinha do convênio",
     ]);
     expect(ROTULO_DOS_DADOS_EXIGIDOS).toBe("Dados para marcar consulta");
     for (const texto of [
@@ -2052,6 +2066,7 @@ describe("dados para marcar consulta (AG3)", () => {
       nomeCompleto: true,
       nascimento: true,
       cpf: false,
+      carteirinha: false,
     });
     const sql = readFileSync(MIGRATION_DA_AG3, "utf-8");
     // As versoes que existem leem falso; a coluna passa a nascer verdadeira
@@ -2086,11 +2101,12 @@ describe("dados para marcar consulta (AG3)", () => {
         exige_nascimento: false,
         exige_cpf: true,
       }),
-    ).toEqual({ nomeCompleto: true, nascimento: false, cpf: true });
+    ).toEqual({ nomeCompleto: true, nascimento: false, cpf: true, carteirinha: false });
     expect(dadosExigidosDoBanco({})).toEqual({
       nomeCompleto: false,
       nascimento: false,
       cpf: false,
+      carteirinha: false,
     });
     expect(
       dadosExigidosDoBanco({
@@ -2098,18 +2114,23 @@ describe("dados para marcar consulta (AG3)", () => {
         exige_nascimento: "true",
         exige_cpf: 1,
       }),
-    ).toEqual({ nomeCompleto: false, nascimento: false, cpf: false });
+    ).toEqual({ nomeCompleto: false, nascimento: false, cpf: false, carteirinha: false });
     expect(
       dadosExigidosParaOBanco({
         nomeCompleto: true,
         nascimento: false,
         cpf: true,
+        carteirinha: false,
       }),
     ).toEqual({
       exige_nome_completo: true,
       exige_nascimento: false,
       exige_cpf: true,
+      exige_carteirinha: false,
     });
+    expect(dadosExigidosDoBanco({ exige_carteirinha: true }).carteirinha).toBe(
+      true,
+    );
   });
 
   it("configDaLinha lê as três colunas; sem elas, falso", () => {
@@ -2123,11 +2144,12 @@ describe("dados para marcar consulta (AG3)", () => {
         },
         { base: [] },
       ).dadosExigidos,
-    ).toEqual({ nomeCompleto: true, nascimento: true, cpf: true });
+    ).toEqual({ nomeCompleto: true, nascimento: true, cpf: true, carteirinha: false });
     expect(configDaLinha(linha, { base: [] }).dadosExigidos).toEqual({
       nomeCompleto: false,
       nascimento: false,
       cpf: false,
+      carteirinha: false,
     });
   });
 
@@ -2137,13 +2159,14 @@ describe("dados para marcar consulta (AG3)", () => {
         nomeCompleto: true,
         nascimento: false,
         cpf: true,
+        carteirinha: false,
       }),
-    ).toEqual({ nomeCompleto: true, nascimento: false, cpf: true });
+    ).toEqual({ nomeCompleto: true, nascimento: false, cpf: true, carteirinha: false });
     for (const entrada of [
       {},
       { nomeCompleto: true, nascimento: true },
-      { nomeCompleto: "sim", nascimento: true, cpf: false },
-      { nomeCompleto: true, nascimento: null, cpf: false },
+      { nomeCompleto: "sim", nascimento: true, cpf: false, carteirinha: false },
+      { nomeCompleto: true, nascimento: null, cpf: false, carteirinha: false },
       null,
       "tudo",
     ]) {
@@ -2159,6 +2182,7 @@ describe("dados para marcar consulta (AG3)", () => {
           nomeCompleto: true,
           nascimento: true,
           cpf: false,
+          carteirinha: false,
           extra: 1,
         }).success,
     ).toBe(false);
@@ -2168,11 +2192,11 @@ describe("dados para marcar consulta (AG3)", () => {
     const publicada = config({
       status: "publicada",
       versao: 3,
-      dadosExigidos: { nomeCompleto: false, nascimento: false, cpf: false },
+      dadosExigidos: { nomeCompleto: false, nascimento: false, cpf: false, carteirinha: false },
     });
     const rascunho = config({
       versao: 4,
-      dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: false },
+      dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: false, carteirinha: false },
     });
     expect(diferencasDoRascunho(rascunho, publicada)).toEqual([
       {
@@ -2187,11 +2211,11 @@ describe("dados para marcar consulta (AG3)", () => {
     expect(
       diferencasDoRascunho(
         config({
-          dadosExigidos: { nomeCompleto: false, nascimento: true, cpf: true },
+          dadosExigidos: { nomeCompleto: false, nascimento: true, cpf: true, carteirinha: false },
         }),
         config({
           status: "publicada",
-          dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: false },
+          dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: false, carteirinha: false },
         }),
       ),
     ).toEqual([
@@ -2214,7 +2238,7 @@ describe("dados para marcar consulta (AG3)", () => {
     const antiga = config({
       status: "publicada",
       versao: 1,
-      dadosExigidos: { nomeCompleto: false, nascimento: false, cpf: false },
+      dadosExigidos: { nomeCompleto: false, nascimento: false, cpf: false, carteirinha: false },
     });
     expect(diferencasDoRascunho(antiga, null)).toEqual([
       { campo: "primeira_publicacao", rotulo: "Primeira versão do assistente" },
@@ -2223,7 +2247,7 @@ describe("dados para marcar consulta (AG3)", () => {
     expect(
       diferencasDoRascunho(
         config({
-          dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: true },
+          dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: true, carteirinha: false },
         }),
         null,
       ),

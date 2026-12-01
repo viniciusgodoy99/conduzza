@@ -21,11 +21,7 @@ import {
   NADA_NAO_SALVO,
   rotuloDoFormulario,
 } from "@/components/agente/nao-salvo";
-import { Trilha } from "@/components/agente/simulador";
-import {
-  CENARIOS_DO_SIMULADOR,
-  TEXTOS_DO_AGENTE,
-} from "@/components/agente/textos";
+import { TEXTOS_DO_AGENTE } from "@/components/agente/textos";
 import type { DadosDoPainel } from "@/components/agente/tipos";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -53,8 +49,7 @@ import {
 // antecedencia ou o horizonte), o cartao "Limites para marcar consulta" em
 // Regras e limites (os dois campos, a validacao do Zod da frente de IA, o
 // aviso de habilidade desligada, a recepcao travada com a dica), os dois
-// formularios da mesma aba no "o que nao foi salvo" e o cenario de agendar
-// do simulador. Tudo renderizado no servidor (renderToStaticMarkup); nada
+// formularios da mesma aba no "o que nao foi salvo". Tudo renderizado no servidor (renderToStaticMarkup); nada
 // aqui chama acao nem rede.
 
 vi.mock("@/components/agente/acoes", () => ({
@@ -69,7 +64,6 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -606,39 +600,6 @@ describe("painel", () => {
 
 // ---------------------------------------------------------------------------
 
-describe("simulador: o cenário de agendar", () => {
-  it("existe e não tem dado pessoal", () => {
-    const agendar = CENARIOS_DO_SIMULADOR.find((c) => c.chave === "agendar");
-    expect(agendar?.rotulo).toBe("Paciente querendo agendar");
-    expect(agendar?.mensagem).not.toMatch(/\d{4,}/);
-  });
-
-  it("a descrição diz que reservar e marcar no simulador não gravam nada", () => {
-    // AG4: cancelar e remarcar tambem so simulam. AG5: a lista de espera
-    // tambem.
-    expect(TEXTOS_DO_AGENTE.simuladorDescricao).toContain(
-      "os horários vêm da Agenda, mas reservar, marcar, cancelar, remarcar e colocar na lista de espera aqui não gravam nada",
-    );
-  });
-
-  it("o passo de agenda na trilha usa o ícone da Agenda, neutro como os outros", () => {
-    const html = renderToStaticMarkup(
-      <Trilha
-        trilha={[
-          {
-            tipo: "agenda",
-            texto: "Limpeza de pele: encontrou 3 horários",
-          },
-          { tipo: "preco", texto: "Consultou o preço de Limpeza de pele" },
-        ]}
-      />,
-    );
-    expect(html).toMatch(/lucide-calendar-days[^"]*text-text-secondary/);
-    expect(texto(html)).toContain("Limpeza de pele: encontrou 3 horários");
-    expect(html.match(/<svg/g)).toHaveLength(2);
-  });
-});
-
 describe("cópia nova", () => {
   it("sem travessão e sem jargão", () => {
     const T = TEXTOS_DO_AGENTE;
@@ -655,7 +616,6 @@ describe("cópia nova", () => {
       ["habilidadeNaFaseDeTeste", T.habilidadeNaFaseDeTeste],
       ["semRascunho", T.semRascunho],
       ["restaurarDescricao", T.restaurarDescricao],
-      ["simuladorDescricao", T.simuladorDescricao],
       ["dica", DICA_DA_AGENDA_INCOMPLETA],
       ...HABILIDADES_DO_AGENTE.flatMap((h): [string, string][] => [
         [`${h.chave}.titulo`, h.titulo],

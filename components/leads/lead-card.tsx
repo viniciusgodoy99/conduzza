@@ -23,60 +23,28 @@ import { cn } from "@/lib/utils";
 // data-cartao-do-lead marca o cartao para o arrasto do quadro para os lados
 // (arrastar-para-os-lados.ts) nunca comecar nele. O cursor e sempre do
 // cartao: sem edicao, o padrao, e nao a mao do quadro que o envolve.
+//
+// Arrastando (01/12/2026): a coluna rola por dentro e cortaria o cartao fora
+// dela, entao quem anda com o ponteiro e a copia do DragOverlay
+// (CartaoArrastado, no kanban-board); o cartao fica no lugar, apagado.
 
-export function LeadCard({
+const CASCA_DO_CARTAO =
+  "grid w-full gap-2 rounded-xl border border-border bg-card p-[11px] text-left";
+
+function ConteudoDoCartao({
   lead,
   nomeResponsavel,
-  podeEditar,
-  onAbrir,
 }: {
   lead: LeadResumo;
   nomeResponsavel: string | null;
-  podeEditar: boolean;
-  onAbrir: (lead: LeadResumo) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: lead.id,
-      data: { lead },
-      disabled: !podeEditar,
-    });
-  // O dnd-kit marca aria-disabled quando o arrasto esta desligado (papel sem
-  // edicao), mas o cartao continua clicavel para abrir o drawer: sem esta
-  // limpeza, leitores de tela e testes tratariam o cartao como inerte (mesmo
-  // truque de appointment-block).
-  const { "aria-disabled": _ariaDisabledDoDnd, ...atributosDeArrasto } =
-    attributes;
-  void _ariaDisabledDoDnd;
-
   const recencia = recencyDe(lead.last_contact_at, new Date());
   const origem = rotuloDoCanal(lead.source_channel);
   const telefone = formatarTelefone(lead.phone_e164);
   const temRecencia = recencia !== null && lead.last_contact_at !== null;
 
   return (
-    <button
-      type="button"
-      ref={setNodeRef}
-      {...listeners}
-      {...atributosDeArrasto}
-      data-cartao-do-lead=""
-      onClick={() => onAbrir(lead)}
-      className={cn(
-        "grid w-full gap-2 rounded-xl border border-border bg-card p-[11px] text-left transition-colors duration-(--dur-fast) outline-none hover:border-border-heavy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid",
-        podeEditar ? "cursor-grab" : "cursor-default",
-        isDragging && "cursor-grabbing shadow-pop",
-      )}
-      style={
-        transform
-          ? {
-              transform: `translate(${transform.x}px, ${transform.y}px)`,
-              zIndex: 30,
-            }
-          : undefined
-      }
-      aria-label={`Abrir ${lead.name ?? telefone}`}
-    >
+    <>
       <span className="grid min-w-0 gap-0.5">
         <span className="truncate text-[13px] leading-tight font-semibold text-text-strong">
           {lead.name ?? <span className="cz-num">{telefone}</span>}
@@ -104,6 +72,69 @@ export function LeadCard({
           ) : null}
         </span>
       ) : null}
+    </>
+  );
+}
+
+/** A copia que segue o ponteiro no arrasto (DragOverlay do kanban-board). */
+export function CartaoArrastado({
+  lead,
+  nomeResponsavel,
+}: {
+  lead: LeadResumo;
+  nomeResponsavel: string | null;
+}) {
+  return (
+    <div
+      aria-hidden
+      className={cn(CASCA_DO_CARTAO, "cursor-grabbing shadow-pop")}
+    >
+      <ConteudoDoCartao lead={lead} nomeResponsavel={nomeResponsavel} />
+    </div>
+  );
+}
+
+export function LeadCard({
+  lead,
+  nomeResponsavel,
+  podeEditar,
+  onAbrir,
+}: {
+  lead: LeadResumo;
+  nomeResponsavel: string | null;
+  podeEditar: boolean;
+  onAbrir: (lead: LeadResumo) => void;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: lead.id,
+    data: { lead },
+    disabled: !podeEditar,
+  });
+  // O dnd-kit marca aria-disabled quando o arrasto esta desligado (papel sem
+  // edicao), mas o cartao continua clicavel para abrir o drawer: sem esta
+  // limpeza, leitores de tela e testes tratariam o cartao como inerte (mesmo
+  // truque de appointment-block).
+  const { "aria-disabled": _ariaDisabledDoDnd, ...atributosDeArrasto } =
+    attributes;
+  void _ariaDisabledDoDnd;
+
+  return (
+    <button
+      type="button"
+      ref={setNodeRef}
+      {...listeners}
+      {...atributosDeArrasto}
+      data-cartao-do-lead=""
+      onClick={() => onAbrir(lead)}
+      className={cn(
+        CASCA_DO_CARTAO,
+        "transition-colors duration-(--dur-fast) outline-none hover:border-border-heavy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid",
+        podeEditar ? "cursor-grab" : "cursor-default",
+        isDragging && "opacity-40",
+      )}
+      aria-label={`Abrir ${lead.name ?? formatarTelefone(lead.phone_e164)}`}
+    >
+      <ConteudoDoCartao lead={lead} nomeResponsavel={nomeResponsavel} />
     </button>
   );
 }

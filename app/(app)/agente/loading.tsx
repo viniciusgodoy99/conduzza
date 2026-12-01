@@ -2,9 +2,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 // Esqueleto NEUTRO: o loading nao sabe a clinica, e so duas clinicas (a
 // fase controlada) tem o painel; nas outras a tela e o vazio. Por isso so o
-// cabecalho e um cartao com linhas genericas, sem prometer abas nem
-// simulador (achado 111: o esqueleto nao pode prometer um painel que nao
-// existe). Nunca giratorio no meio da tela.
+// cabecalho e um cartao com linhas genericas, sem prometer abas (achado
+// 111: o esqueleto nao pode prometer um painel que nao existe). Nunca
+// giratorio no meio da tela.
 export default function CarregandoAgente() {
   return (
     <div

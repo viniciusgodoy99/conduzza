@@ -19,8 +19,8 @@ import { DICA_RECEPCAO, ITEM_ATIVO, VERSAO_2 } from "./tela-fixtures";
 // e no cursor; a dica de permissao vence), a nota propria da fase de teste
 // (o SIM a oferta marca na hora), o cabecalho das habilidades (so o encaixe
 // continua com a equipe), o "o que mudou" pela lista de habilidades, nenhum
-// campo novo em Regras e limites e o cenario do simulador. Tudo renderizado
-// no servidor; nada aqui chama acao nem rede.
+// campo novo em Regras e limites. Tudo renderizado no servidor; nada aqui
+// chama acao nem rede.
 
 vi.mock("@/components/agente/acoes", () => ({
   acoesDoAgente: {
@@ -37,7 +37,6 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -50,8 +49,7 @@ const {
   notaDaFaseDeTeste,
 } = await import("@/components/agente/aba-habilidades");
 const { PainelDoAgente } = await import("@/components/agente/painel-do-agente");
-const { CENARIOS_DO_SIMULADOR, ehCenario, TEXTOS_DO_AGENTE } =
-  await import("@/components/agente/textos");
+const { TEXTOS_DO_AGENTE } = await import("@/components/agente/textos");
 const { configDeTeste, dadosDeTeste } = await import("./tela-fixtures");
 
 const AGENDA: AgendaDoAgente = { antecedenciaHoras: 2, horizonteDias: 30 };
@@ -349,45 +347,16 @@ describe("no painel", () => {
   });
 });
 
-describe("o simulador", () => {
-  it("o cenário Paciente querendo lista de espera, sem dado pessoal", () => {
-    const cenario = CENARIOS_DO_SIMULADOR.find((c) => c.chave === LISTA);
-    expect(cenario).toEqual({
-      chave: LISTA,
-      rotulo: "Paciente querendo lista de espera",
-      mensagem:
-        "Oi, queria entrar na lista de espera para um horário de manhã.",
-    });
-    expect(ehCenario(LISTA)).toBe(true);
-    // O ultimo da lista, depois de cancelar e remarcar (AG4).
-    expect(CENARIOS_DO_SIMULADOR.at(-1)?.chave).toBe(LISTA);
-    expect(cenario?.mensagem).not.toMatch(/\d{4,}|@/);
-    // "vaga" e palavra que o filtro le como horario livre: fora do exemplo.
-    expect(cenario?.mensagem).not.toMatch(/\bvaga\b/i);
-  });
-
-  it("a descrição diz que a lista de espera no simulador não grava nada", () => {
-    expect(TEXTOS_DO_AGENTE.simuladorDescricao).toContain(
-      "reservar, marcar, cancelar, remarcar e colocar na lista de espera aqui não gravam nada",
-    );
-  });
-});
-
 describe("cópia", () => {
   it("sem travessão e sem jargão", () => {
     const T = TEXTOS_DO_AGENTE;
     const lista = HABILIDADES_DO_AGENTE.find((h) => h.chave === LISTA);
     const amostras: [string, string][] = [
       ["listaDeEsperaNaFaseDeTeste", T.listaDeEsperaNaFaseDeTeste],
-      ["simuladorDescricao", T.simuladorDescricao],
       ["dica", DICA_DA_LISTA_DE_ESPERA_INCOMPLETA],
       ["titulo", lista?.titulo ?? ""],
       ["descricao", lista?.descricao ?? ""],
       ["habilidades", texto(habilidades())],
-      ...CENARIOS_DO_SIMULADOR.flatMap((c): [string, string][] => [
-        [`${c.chave}.rotulo`, c.rotulo],
-        [`${c.chave}.mensagem`, c.mensagem],
-      ]),
     ];
     for (const [chave, amostra] of amostras) {
       expect(amostra, chave).not.toMatch(/[—–]/);

@@ -155,14 +155,16 @@ describe("a frase de assistente virtual da clínica: as regras", () => {
 });
 
 describe("a frase de assistente virtual da clínica: a que vale e a do banco", () => {
-  it("a da clínica, aparada; nula, em branco ou ausente, a padrão", () => {
+  it("a da clínica, aparada; nula ou ausente, a padrão; em branco, nenhuma (01/12/2026)", () => {
     expect(
       fraseDoAssistenteVirtual({ fraseDoAssistente: " Sou a Ana, virtual. " }),
     ).toBe("Sou a Ana, virtual.");
-    for (const fraseDoAssistente of [null, "", "   "]) {
-      expect(fraseDoAssistenteVirtual({ fraseDoAssistente })).toBe(
-        FRASE_DO_ASSISTENTE_VIRTUAL,
-      );
+    expect(fraseDoAssistenteVirtual({ fraseDoAssistente: null })).toBe(
+      FRASE_DO_ASSISTENTE_VIRTUAL,
+    );
+    // A clinica apagou o campo e publicou: nao sai aviso.
+    for (const fraseDoAssistente of ["", "   "]) {
+      expect(fraseDoAssistenteVirtual({ fraseDoAssistente })).toBeNull();
     }
     // Uma configuracao montada a mao, sem o campo.
     expect(
@@ -187,7 +189,7 @@ describe("a frase de assistente virtual da clínica: a que vale e a do banco", (
     }
   });
 
-  it("configDaLinha lê frase_do_assistente aparada; em branco ou fora do select, nula", () => {
+  it("configDaLinha lê frase_do_assistente aparada; em branco fica vazia; fora do select, nula", () => {
     expect(
       configDaLinha(
         { ...LINHA, frase_do_assistente: " Sou a assistente virtual. " },
@@ -197,7 +199,7 @@ describe("a frase de assistente virtual da clínica: a que vale e a do banco", (
     expect(
       configDaLinha({ ...LINHA, frase_do_assistente: "  " }, { base: [] })
         .fraseDoAssistente,
-    ).toBeNull();
+    ).toBe("");
     expect(configDaLinha(LINHA, { base: [] }).fraseDoAssistente).toBeNull();
   });
 

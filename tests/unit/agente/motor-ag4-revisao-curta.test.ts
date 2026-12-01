@@ -76,7 +76,7 @@ const BUSCA_DE_SEGUNDA = {
   hora: null,
   unidade: null,
 };
-const SEM_DADOS = { nomeCompleto: false, nascimento: false, cpf: false };
+const SEM_DADOS = { nomeCompleto: false, nascimento: false, cpf: false, carteirinha: false };
 
 let escrito: string[] = [];
 

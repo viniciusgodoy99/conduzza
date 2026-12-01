@@ -42,12 +42,13 @@ import type {
 // - Ligar o atendimento pelo WhatsApp: desde 10/11/2026 (decisao do dono,
 //   migration 20261110140000) o administrador da clinica escolhe "Conversar
 //   com a equipe" e liga um numero, como a equipe Conduzza (de 13/10 ate
-//   ali era so ela). Com o assistente em producao, ligar numero continua so
-//   com a equipe Conduzza (numeroEmProducaoSoPelaEquipe). O banco confere de
-//   novo (ia_exigir_quem_libera e, na producao, ia_exigir_equipe_conduzza).
-// - Producao (onda 2, item 11, decisoes P11a a P11e): "Atendendo os
-//   contatos" (o modo numero_inteiro do banco) aparece aqui e so muda pelo
-//   Painel geral, com os requisitos cumpridos. A clinica pausa e retoma
+//   ali era so ela). Desde 01/12/2026, tambem com o assistente em producao.
+//   O banco confere de novo (ia_exigir_quem_libera).
+// - Producao (onda 2, item 11): "Atendendo os contatos" (o modo
+//   numero_inteiro do banco). Desde 01/12/2026 (decisao do dono: "Pode
+//   desconsiderar esses 12 pre requisitos") o administrador liga e desliga
+//   por aqui, sem o checklist: so com versao publicada e um numero ligado
+//   (dicasDaIa e o banco, definir_liberacao_da_ia). A clinica pausa e retoma
 //   sozinha (pausada_pela_clinica, T7). O interruptor geral saiu da aba e
 //   foi para o topo do Painel geral (P8); o teto ficou como linha de
 //   leitura.
@@ -84,29 +85,36 @@ import type {
 /**
  * O que a clinica tem ligado. "equipe" e o modo 'contatos' do banco (so os
  * telefones da equipe); "producao" e o 'numero_inteiro' (onda 2, item 11),
- * que so o Painel geral liga.
+ * que so o Painel geral liga. "simulador" e so o valor antigo do banco: o
+ * simulador saiu em 01/12/2026 (decisao do dono) e a aba nao grava mais.
  */
 export type EscolhaDaIa = "desligado" | "simulador" | "equipe" | "producao";
 
+/** As opcoes do seletor da aba (sem o simulador, que saiu). */
+export type OpcaoDoSeletor = Exclude<EscolhaDaIa, "simulador">;
+
 /** As opcoes do seletor da aba, na ordem. */
-export const ESCOLHAS_DA_IA: readonly EscolhaDaIa[] = [
+export const ESCOLHAS_DA_IA: readonly OpcaoDoSeletor[] = [
   "desligado",
-  "simulador",
   "equipe",
   "producao",
 ];
 
-/** O que a aba grava (a producao e so do Painel geral). */
-export type EscolhaDaAba = Exclude<EscolhaDaIa, "producao">;
+/** O modo gravado no seletor: o simulador antigo aparece como Desligado. */
+export function escolhaNoSeletor(escolha: EscolhaDaIa): OpcaoDoSeletor {
+  return escolha === "simulador" ? "desligado" : escolha;
+}
+
+/** O que a aba grava (desde 01/12/2026, a producao tambem). */
+export type EscolhaDaAba = OpcaoDoSeletor;
 
 export const MODO_DA_ESCOLHA: Record<
   Exclude<EscolhaDaAba, "desligado">,
   ModoDaIa
-> = { simulador: "simulador", equipe: "contatos" };
+> = { equipe: "contatos", producao: "numero_inteiro" };
 
-export const ROTULO_DA_ESCOLHA: Record<EscolhaDaIa, string> = {
+export const ROTULO_DA_ESCOLHA: Record<OpcaoDoSeletor, string> = {
   desligado: "Desligado",
-  simulador: "Só simulador",
   equipe: "Conversar com a equipe",
   producao: "Atendendo os contatos",
 };
@@ -454,11 +462,10 @@ export function motorDaIaParadoNaAba(dados: DadosDaIa): boolean {
 /**
  * Na ordem em que a tela lista. Vazio com a IA desligada pela clinica.
  *
- * O teto vale tambem no simulador (a reserva do simulador usa o mesmo
- * teto). Versao publicada, horario, motor e numeros so com o WhatsApp
- * ligado (equipe ou producao): o simulador usa o rascunho e roda dentro da
- * tela. Telefone da equipe so no modo equipe: em producao (numero_inteiro)
- * a lista de telefones nao e exigida (contrato da onda 2, secao 3.2).
+ * Versao publicada, horario, motor e numeros so com o WhatsApp ligado
+ * (equipe ou producao; o "simulador" e o valor antigo do banco). Telefone
+ * da equipe so no modo equipe: em producao (numero_inteiro) a lista de
+ * telefones nao e exigida (contrato da onda 2, secao 3.2).
  *
  * Numeros (varios desde 19/10/2026): sem_numero quando nenhum esta ligado;
  * numero_desconectado quando ha ligados, mas NENHUM conectado (o texto diz
@@ -575,8 +582,8 @@ export function versaoEmUsoNoWhatsapp(contexto: ContextoDaIa): boolean {
 // Tres camadas, com icones que ja tem dono no mesmo sentido e na mesma cor
 // (tabela de icones reservados de lib/design/status.ts):
 // - desligado: CirclePause neutral, o mesmo da regua "Desligada";
-// - simulador: FlaskConical info, o mesmo sentido (teste, nada sai para o
-//   paciente) e a mesma cor dos avisos de numero de teste da aba WhatsApp;
+// - simulador (so o valor antigo do banco; o simulador saiu em 01/12/2026):
+//   FlaskConical info, teste, nada sai para o paciente;
 // - equipe: CircleCheck success, ativo;
 // - producao: RadioTower success, icone sem outro dono no produto (no ar
 //   para os contatos), para nao repetir o da equipe no mesmo cartao;
@@ -726,19 +733,11 @@ export const TEXTOS_DA_IA = {
   soAdministradorEGestor:
     "Os números e os telefones do assistente ficam com o administrador e o gestor.",
   soEquipeConduzza: "A equipe Conduzza liga e desliga.",
-  // Com o assistente em producao, ligar numero fica com a equipe Conduzza
-  // (cada numero ligado passa a atender todos os contatos dele).
-  numeroEmProducaoSoPelaEquipe:
-    "Com o assistente atendendo os contatos, só a equipe Conduzza liga número, pelo Painel geral.",
-  // A opcao "Atendendo os contatos" (producao, onda 2): so o Painel geral
-  // liga e muda.
-  producaoSoPeloPainel:
-    "Atendendo os contatos: só a equipe Conduzza liga, pelo Painel geral, depois de conferir os requisitos.",
-  // Revisao da onda 2: em producao o seletor inteiro fica preso (a
-  // clinica para pelo Pausar, P11c); o servidor e o banco recusam tambem
-  // (P0001 clinica_em_producao).
-  emProducaoSoPeloPainel:
-    "Com o assistente atendendo os contatos, só a equipe Conduzza muda o modo, pelo Painel geral. Para parar agora, use Pausar o assistente.",
+  // 01/12/2026: "Atendendo os contatos" liga pela aba, com o minimo para
+  // funcionar (o banco confere de novo: sem_versao_publicada e
+  // sem_numero_ligado).
+  faltaParaProducao:
+    "Publique o agente e ligue ao menos um número antes de atender os contatos.",
   motivos: {
     servidor:
       "A equipe Conduzza ainda não ativou o assistente para esta clínica.",
@@ -782,9 +781,9 @@ export const TEXTOS_DA_IA = {
   } satisfies Partial<Record<MotivoDaParada, string>>,
   faltaParaAEquipe: "Ligue ao menos um número e um telefone da equipe antes.",
   // O "?" do titulo do cartao do assistente (pedido do dono de 26/11/2026):
-  // o que cada opcao do seletor faz, no lugar dos tres quadros explicando.
+  // o que cada opcao do seletor faz, no lugar dos quadros explicando.
   ajudaDosModos:
-    "Só simulador: responde só no simulador, sem WhatsApp. Conversar com a equipe: responde pelos números ligados, só para os telefones da equipe abaixo. Atendendo os contatos: responde a quem escrever, no público de Regras e limites; só a equipe Conduzza liga, pelo Painel geral.",
+    "Conversar com a equipe: responde pelos números ligados, só para os telefones da equipe abaixo. Atendendo os contatos: responde a quem escrever, no público de Regras e limites.",
   descricaoDosNumeros:
     "O assistente responde só pelos números ligados aqui, e só para os telefones da equipe.",
   descricaoDosNumerosEmProducao:
@@ -868,14 +867,13 @@ export const TEXTOS_DA_IA = {
   // Pausar e retomar pela clinica (onda 2, item 11, P11c; T7).
   pausar: "Pausar o assistente",
   retomar: "Retomar o assistente",
-  // Revisao da onda 2: a pausa vale tambem para o simulador (a liberacao
-  // vigente exige a clinica nao pausada), entao o Retomar aparece em
-  // qualquer modo enquanto a pausa estiver gravada.
+  // Revisao da onda 2: o Retomar aparece em qualquer modo enquanto a pausa
+  // estiver gravada.
   pausaExplicacao:
-    "Pausado, o assistente para de responder pelo WhatsApp e no simulador, e as conversas dele voltam para a equipe sem nenhuma mensagem ao paciente. A clínica retoma quando quiser.",
+    "Pausado, o assistente para de responder pelo WhatsApp, e as conversas dele voltam para a equipe sem nenhuma mensagem ao paciente. A clínica retoma quando quiser.",
   retomarTitulo: "Retomar o assistente?",
   retomarTexto:
-    "O assistente volta a responder no modo escolhido: no simulador e, com o WhatsApp ligado, pelos números ligados.",
+    "O assistente volta a responder no modo escolhido, pelos números ligados.",
   pausado: "Assistente pausado.",
   retomado: "Assistente retomado.",
   // [AG6b mídia] início
@@ -1043,11 +1041,8 @@ export function numerosDoDialogo(
 /**
  * O aviso do dialogo de ligar: as travas que ainda dizem nao (as mesmas
  * frases dos motivos da parada), mais o telefone que nao aciona o
- * assistente. Vazio: nada a avisar.
- *
- * `modo` (padrao "equipe"): no "Só simulador" so valem o ambiente e o
- * interruptor; versao publicada, motor e telefones sao do WhatsApp.
- * `superAdmin`: os textos dele (textoDoMotivo).
+ * assistente. Vazio: nada a avisar. `superAdmin`: os textos dele
+ * (textoDoMotivo).
  */
 export function avisosAoLigar(entrada: {
   ambienteLigado: boolean;
@@ -1055,7 +1050,6 @@ export function avisosAoLigar(entrada: {
   versaoPublicada: number | null;
   motorParado: boolean;
   temTelefoneInvalido: boolean;
-  modo?: Exclude<EscolhaDaAba, "desligado">;
   superAdmin?: boolean;
 }): string[] {
   const superAdmin = entrada.superAdmin ?? false;
@@ -1065,9 +1059,6 @@ export function avisosAoLigar(entrada: {
   }
   if (!entrada.interruptorLigado) {
     motivos.push("interruptor");
-  }
-  if ((entrada.modo ?? "equipe") === "simulador") {
-    return textosDosMotivos(motivos, superAdmin);
   }
   if (entrada.versaoPublicada === null) {
     motivos.push("sem_versao_publicada");
@@ -1207,7 +1198,7 @@ export type AcaoDaIa =
  * Sentido de cada acao: `modo` = o seletor do modo inteiro (revisao da
  * onda 2: com o assistente em producao, preso para todos, porque so o
  * Painel geral muda o modo e a clinica para pelo Pausar); `escolha` =
- * mudar o modo (desligar e "Só simulador"), e tambem desligar um numero
+ * mudar o modo (desligar), e tambem desligar um numero
  * ou um telefone; `equipe` =
  * escolher "Conversar com a equipe"; `producao` = "Atendendo os contatos",
  * que a aba nunca liga (so o Painel geral); `numero` = LIGAR um numero
@@ -1216,9 +1207,9 @@ export type AcaoDaIa =
  * "Usar mesmo assim" do telefone de paciente (onda 2, item 3: o
  * administrador tambem); `pausa` = pausar e retomar (onda 2, item 11).
  * Desde 10/11/2026 (decisao do dono) o administrador da clinica liga
- * "Conversar com a equipe" e o numero, como a equipe Conduzza. Com o
- * assistente em producao, o modo so muda pelo Painel geral, e ligar numero
- * fica com a equipe Conduzza (cada numero ligado atende todos os contatos).
+ * "Conversar com a equipe" e o numero, como a equipe Conduzza. Desde
+ * 01/12/2026 (decisao do dono) tambem "Atendendo os contatos", sem o
+ * checklist da producao, e o numero com o assistente em producao.
  */
 export function dicasDaIa(entrada: {
   podeEditar: boolean;
@@ -1226,27 +1217,26 @@ export function dicasDaIa(entrada: {
   faltasParaAEquipe: readonly string[];
   /** O assistente esta atendendo os contatos (producao). */
   emProducao?: boolean;
+  /**
+   * 01/12/2026: falta o minimo para atender os contatos (versao publicada
+   * ou numero ligado). Ausente: nao falta (o banco confere de novo).
+   */
+  faltaParaProducao?: boolean;
 }): Record<AcaoDaIa, string | null> {
-  const { podeEditar, superAdmin, faltasParaAEquipe: faltas } = entrada;
+  const { podeEditar, faltasParaAEquipe: faltas } = entrada;
   const emProducao = entrada.emProducao ?? false;
   const permissao = podeEditar ? null : TEXTOS_DA_IA.semPermissao;
   return {
-    modo:
-      permissao ?? (emProducao ? TEXTOS_DA_IA.emProducaoSoPeloPainel : null),
+    modo: permissao,
     escolha: permissao,
     equipe:
+      permissao ?? (faltas.length > 0 ? TEXTOS_DA_IA.faltaParaAEquipe : null),
+    producao:
       permissao ??
-      (emProducao
-        ? TEXTOS_DA_IA.emProducaoSoPeloPainel
-        : faltas.length > 0
-          ? TEXTOS_DA_IA.faltaParaAEquipe
-          : null),
-    producao: emProducao ? null : TEXTOS_DA_IA.producaoSoPeloPainel,
-    numero:
-      permissao ??
-      (emProducao && !superAdmin
-        ? TEXTOS_DA_IA.numeroEmProducaoSoPelaEquipe
+      (!emProducao && entrada.faltaParaProducao === true
+        ? TEXTOS_DA_IA.faltaParaProducao
         : null),
+    numero: permissao,
     telefone: permissao,
     excluir: permissao,
     forcar: permissao,

@@ -297,7 +297,7 @@ import {
   SEPARADOR_DA_RESPOSTA,
   tamanhoNoFiltro,
   textoDescartado,
-  VERSAO_DO_PROMPT,
+  versaoDoPromptDa,
   type TextoDescartado,
 } from "./prompt";
 import type { PrecoDoModelo, UsoDoModelo } from "./uso";
@@ -2340,7 +2340,7 @@ async function turnoDoAgente(
     desfecho,
     trilha,
     uso,
-    versaoDoPrompt: VERSAO_DO_PROMPT,
+    versaoDoPrompt: versaoDoPromptDa(entrada.config),
     filtro,
     descartados,
     ferramentasUsadas,
@@ -3244,7 +3244,8 @@ async function turnoDoAgente(
     // Sobe para MAXIMO_DE_RODADAS_COM_AGENDA quando o turno usa a agenda. Na
     // curiosidade de estetica, nenhuma: o sistema responde (23/11/2026).
     let maximoDeRodadas = curiosidade ? 0 : MAXIMO_DE_RODADAS;
-    const fixos = parametrosFixosDoAgente(modelo);
+    // O raciocinio escolhido na aba Prompt (01/12/2026); nulo, o padrao.
+    const fixos = parametrosFixosDoAgente(modelo, entrada.config.esforco);
     // A mesma linha da hora vai ao modelo e aos fatos do turno.
     const agoraTexto = agoraNaClinica(entrada.agoraMs, entrada.fuso);
     const instrucoes = montarInstrucoes({
@@ -3953,7 +3954,7 @@ async function turnoDoAgente(
         },
         trilha,
         uso,
-        versaoDoPrompt: VERSAO_DO_PROMPT,
+        versaoDoPrompt: versaoDoPromptDa(entrada.config),
         filtro: filtroDaIntroducao,
         descartados,
         ferramentasUsadas,
@@ -3983,7 +3984,8 @@ async function turnoDoAgente(
     );
     // P11a: o aviso de assistente virtual na primeira resposta da IA na
     // janela (no WhatsApp, o executor diz; no simulador, a mesma regra da
-    // saudacao). A frase e a da clinica, ou a padrao (09/11/2026).
+    // saudacao). A frase e a da clinica, a padrao (09/11/2026) ou nenhuma,
+    // quando a clinica apagou o campo (01/12/2026).
     const fraseDoAssistente = fraseDoAssistenteVirtual(entrada.config);
     const aviso =
       (entrada.primeiraRespostaDaIa ?? primeiraResposta)
@@ -4364,7 +4366,7 @@ async function turnoDoAgente(
       desfecho: { tipo: "respondeu" },
       trilha,
       uso,
-      versaoDoPrompt: VERSAO_DO_PROMPT,
+      versaoDoPrompt: versaoDoPromptDa(entrada.config),
       filtro,
       descartados,
       ferramentasUsadas,

@@ -902,7 +902,7 @@ describe("o CPF: só o servidor lê, do texto original", () => {
     });
     const conversa = new Conversa();
     conversa.config = configComAgenda({
-      dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: true },
+      dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: true, carteirinha: false },
     });
     // A reserva primeiro (o turno de antes).
     await conversa.fala({

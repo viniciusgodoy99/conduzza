@@ -21,9 +21,8 @@ import { DICA_RECEPCAO, ITEM_ATIVO, VERSAO_2 } from "./tela-fixtures";
 // Habilidades ("Entender áudio" e "Ler imagem e documento"; titulo,
 // descricao e nota da configuracao; desligadas por padrao; a nota embaixo
 // da descricao, para todos os papeis), a recepcao vendo a chave desabilitada
-// com a dica de sempre, o "o que mudou" pela lista de habilidades e a nota
-// do simulador (audio, foto e documento so no WhatsApp). Tudo renderizado
-// no servidor; nada aqui chama acao nem rede.
+// com a dica de sempre e o "o que mudou" pela lista de habilidades. Tudo
+// renderizado no servidor; nada aqui chama acao nem rede.
 
 vi.mock("@/components/agente/acoes", () => ({
   acoesDoAgente: {
@@ -41,7 +40,6 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -58,13 +56,8 @@ const { CALIBRAGEM_DO_SERVIDOR, midiaNoServidor } =
 // Revisao R3 de d1a15f6 (3): o plano do turno, para a dica bater com ele.
 const { tokensDoArquivoNaReserva } = await import("@/lib/agente/midia");
 const { PainelDoAgente } = await import("@/components/agente/painel-do-agente");
-const { Simulador } = await import("@/components/agente/simulador");
-const {
-  dicaDaMidiaNoServidor,
-  HABILIDADES_DE_MIDIA,
-  midiaLigadaNasHabilidades,
-  TEXTOS_DA_MIDIA,
-} = await import("@/components/agente/textos");
+const { dicaDaMidiaNoServidor, TEXTOS_DA_MIDIA } =
+  await import("@/components/agente/textos");
 const { configDeTeste, dadosDeTeste } = await import("./tela-fixtures");
 
 const AGENDA: AgendaDoAgente = { antecedenciaHoras: null, horizonteDias: null };
@@ -147,11 +140,7 @@ function painel(
 
 describe("as duas habilidades de mídia", () => {
   it("o título, a descrição e a nota vêm da configuração, como o desenho; sempre ligadas, sem dependência", () => {
-    expect([...HABILIDADES_DE_MIDIA]).toEqual([
-      HABILIDADE_DO_AUDIO,
-      HABILIDADE_DO_ARQUIVO,
-    ]);
-    expect([...HABILIDADES_DE_MIDIA]).toEqual(MIDIA);
+    expect([...MIDIA]).toEqual([HABILIDADE_DO_AUDIO, HABILIDADE_DO_ARQUIVO]);
     for (const chave of MIDIA) {
       const definicao = HABILIDADES_DO_AGENTE.find((h) => h.chave === chave);
       expect(definicao, chave).toBeDefined();
@@ -194,7 +183,7 @@ describe("as duas habilidades de mídia", () => {
     expect(notaDaFaseDeTeste("nao_existe")).toBeNull();
   });
 
-  // O painel inteiro (as abas e o simulador): com a maquina ocupada, passa
+  // O painel inteiro (as abas): com a maquina ocupada, passa
   // dos 5 s padrao.
   it(
     "o que mudou: as duas valem sempre, então nunca aparecem como mudança",
@@ -229,80 +218,7 @@ describe("as duas habilidades de mídia", () => {
         );
       }
     }
-    expect(TEXTOS_DA_MIDIA.simulador).not.toMatch(/[—–]/);
     expect(habilidades()).not.toMatch(/[—–]/);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// A midia ligada (o simulador e o chip do telefone)
-// ---------------------------------------------------------------------------
-
-describe("mídia ligada nas habilidades", () => {
-  it("qualquer uma das duas, em qualquer lista (rascunho ou publicada); só o verdadeiro vale", () => {
-    expect(midiaLigadaNasHabilidades()).toBe(false);
-    expect(midiaLigadaNasHabilidades(null, undefined)).toBe(false);
-    // Decisao do dono de 06/11/2026: o que vale de fato sempre traz as duas.
-    expect(midiaLigadaNasHabilidades(habilidadesEfetivas({}))).toBe(true);
-    expect(midiaLigadaNasHabilidades({ ler_audio: true })).toBe(true);
-    expect(
-      midiaLigadaNasHabilidades(null, { ler_imagem_e_documento: true }),
-    ).toBe(true);
-    expect(
-      midiaLigadaNasHabilidades({ ler_audio: false }, { ler_audio: true }),
-    ).toBe(true);
-    // As outras habilidades nao contam.
-    expect(midiaLigadaNasHabilidades({ agendar: true })).toBe(false);
-  });
-});
-
-describe("a nota do simulador (D-62)", () => {
-  it("o texto do desenho", () => {
-    expect(TEXTOS_DA_MIDIA.simulador).toBe(
-      "Áudio, foto e documento só no WhatsApp, com os telefones da equipe.",
-    );
-  });
-
-  it(
-    "com alguma habilidade de mídia ligada no rascunho: a nota no simulador, só texto",
-    { timeout: 30_000 },
-    () => {
-      for (const habilidadesDoRascunho of [
-        { ler_audio: true },
-        { ler_imagem_e_documento: true },
-      ]) {
-        const html = painel(
-          dadosDeTeste({
-            config: configDeTeste({
-              base: [ITEM_ATIVO],
-              habilidades: habilidadesEfetivas(habilidadesDoRascunho),
-            }),
-          }),
-        );
-        expect(html).toContain(
-          `<p data-nota-da-midia="true" class="text-[12.5px] text-text-secondary">${TEXTOS_DA_MIDIA.simulador}</p>`,
-        );
-      }
-    },
-  );
-
-  it("no rascunho padrão também: a mídia vale sempre", { timeout: 30_000 }, () => {
-    expect(painel()).toContain(TEXTOS_DA_MIDIA.simulador);
-  });
-
-  it("o simulador sozinho, sem a prop, não muda", () => {
-    const html = renderToStaticMarkup(
-      <TooltipProvider>
-        <Simulador
-          nomeDoAssistente="Ana"
-          podeUsar
-          dica={null}
-          motivo={null}
-          aoSimular={vi.fn()}
-        />
-      </TooltipProvider>,
-    );
-    expect(html).not.toContain("data-nota-da-midia");
   });
 });
 

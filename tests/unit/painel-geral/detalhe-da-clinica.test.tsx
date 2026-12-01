@@ -542,6 +542,9 @@ describe("onda 2: a produção no detalhe (item 11)", () => {
       conferido("publico_escolhido", true, {
         conferido: { ...NADA_CONFERIDO, publico: "leads" },
       }),
+      conferido("numero_conectado", true, {
+        conferido: { ...NADA_CONFERIDO, conectados: 1 },
+      }),
       RODADA_VIVA,
     ],
   };
@@ -568,7 +571,9 @@ describe("onda 2: a produção no detalhe (item 11)", () => {
     expect(aberturaDoBotao(saida, "Produção")).toContain('disabled=""');
   });
 
-  it("com requisito faltando: a lista em 3 camadas, Registrar nos da equipe e a Produção presa", () => {
+  // Desde 01/12/2026 (decisao do dono) so o minimo prende a Producao (versao
+  // publicada e numero ligado); aqui falta o numero.
+  it("com requisito faltando: a lista em 3 camadas, Registrar nos da equipe e a Produção presa sem o mínimo", () => {
     const saida = detalhe({
       requisitos: {
         estado: "lido",
@@ -595,6 +600,19 @@ describe("onda 2: a produção no detalhe (item 11)", () => {
   it("tudo cumprido e o agente em teste: a Produção liberada; o registro vivo pode ser revogado", () => {
     const saida = detalhe({ requisitos: TODOS_OK });
     expect(aberturaDoBotao(saida, "Produção")).not.toContain('disabled=""');
+    // O contrato da OpenAI faltando nao prende mais (01/12/2026).
+    const semContrato = detalhe({
+      requisitos: {
+        ...TODOS_OK,
+        conferidos: [
+          ...TODOS_OK.conferidos,
+          conferido("contrato_openai", false, { origem: "equipe" }),
+        ],
+      },
+    });
+    expect(aberturaDoBotao(semContrato, "Produção")).not.toContain(
+      'disabled=""',
+    );
     expect(saida).not.toContain(
       escapado(TEXTOS_DO_PAINEL.dicaDaProducaoComRequisitos),
     );

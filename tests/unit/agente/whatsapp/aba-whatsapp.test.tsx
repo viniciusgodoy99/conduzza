@@ -212,11 +212,12 @@ describe("estado do assistente", () => {
     });
     expect(html).toContain("Desligado");
     expect(botaoDesabilitado(html, "Conversar com a equipe")).toBe(true);
-    expect(botaoDesabilitado(html, "Só simulador")).toBe(false);
+    // O simulador saiu em 01/12/2026: o seletor nao tem mais a opcao.
+    expect(html).not.toContain("Só simulador</button>");
     expect(html).toContain(escapado(TEXTOS_DA_IA.faltaParaAEquipe));
   });
 
-  it("só simulador: chip informativo", () => {
+  it("o modo simulador antigo do banco: o seletor mostra Desligado, sem a opcao Só simulador", () => {
     const html = aba({
       dados: dados({
         liberacao: {
@@ -227,10 +228,8 @@ describe("estado do assistente", () => {
         },
       }),
     });
-    expect(html).toContain("Só simulador");
-    expect(aberturaDoBotao(html, "Só simulador")).toContain(
-      'aria-pressed="true"',
-    );
+    expect(html).not.toContain("Só simulador</button>");
+    expect(aberturaDoBotao(html, "Desligado")).toContain('aria-pressed="true"');
   });
 });
 
@@ -357,7 +356,6 @@ describe("permissão", () => {
     });
     for (const texto of [
       "Desligado",
-      "Só simulador",
       "Conversar com a equipe",
       "Adicionar",
       "Desligar",
@@ -488,7 +486,6 @@ describe("ligar pelo WhatsApp: o administrador e a equipe Conduzza (10/11/2026)"
   it("administrador: modo equipe e número livres, ligar e desligar", () => {
     const html = aba({ numeros: DOIS_NUMEROS });
     expect(botaoDesabilitado(html, "Desligado")).toBe(false);
-    expect(botaoDesabilitado(html, "Só simulador")).toBe(false);
     // numero: desligar e ligar outro, livres e sem dica
     const ligado = linhaDoNumero(html, "Número principal");
     expect(botaoDesabilitado(ligado, "Desligar")).toBe(false);
@@ -576,13 +573,14 @@ describe("ligar pelo WhatsApp: o administrador e a equipe Conduzza (10/11/2026)"
       dados: dados({ liberacao: null }),
     });
     expect(botaoDesabilitado(html, "Conversar com a equipe")).toBe(false);
-    expect(botaoDesabilitado(html, "Só simulador")).toBe(false);
     expect(botaoDesabilitado(cartaoDosNumeros(html), "Ligar")).toBe(false);
     expect(html).not.toContain("Nesta fase, só a equipe Conduzza liga");
     expect(html).not.toContain(escapado(TEXTOS_DA_IA.faltaParaAEquipe));
   });
 
-  it("administrador com o assistente atendendo os contatos: ligar número fica com a equipe Conduzza", () => {
+  // Desde 01/12/2026 (decisao do dono) o administrador liga numero tambem
+  // com o assistente atendendo os contatos.
+  it("administrador com o assistente atendendo os contatos: liga número também", () => {
     const emProducao = dados({
       numerosLigados: [NUMERO],
       liberacao: {
@@ -594,8 +592,7 @@ describe("ligar pelo WhatsApp: o administrador e a equipe Conduzza (10/11/2026)"
     });
     const doAdministrador = aba({ dados: emProducao, numeros: DOIS_NUMEROS });
     const desligado = linhaDoNumero(doAdministrador, "Unidade Centro");
-    expect(botaoDesabilitado(desligado, "Ligar")).toBe(true);
-    expect(botaoComDica(desligado, "Ligar")).toBe(true);
+    expect(botaoDesabilitado(desligado, "Ligar")).toBe(false);
     const doSuperAdmin = aba({
       superAdmin: true,
       dados: emProducao,
@@ -1109,13 +1106,24 @@ describe("onda 2: a aba na Tela 6 (item 8)", () => {
 });
 
 describe("onda 2: Atendendo os contatos e a pausa (item 11)", () => {
-  it("fora da produção: a opção visível, presa, com o porquê escrito", () => {
-    const html = aba({ superAdmin: true });
-    expect(botaoDesabilitado(html, "Atendendo os contatos")).toBe(true);
-    expect(html).toContain(escapado(TEXTOS_DA_IA.producaoSoPeloPainel));
+  // Decisao do dono de 01/12/2026: o administrador liga pela aba, sem os
+  // requisitos; so com versao publicada e um numero ligado.
+  it("fora da produção: o administrador liga com versão publicada e número; sem eles, presa com o porquê", () => {
+    const pronta = aba();
+    expect(botaoDesabilitado(pronta, "Atendendo os contatos")).toBe(false);
+    expect(pronta).not.toContain(escapado(TEXTOS_DA_IA.faltaParaProducao));
+    const semNumero = aba({ dados: dados({ numerosLigados: [] }) });
+    expect(botaoDesabilitado(semNumero, "Atendendo os contatos")).toBe(true);
+    expect(semNumero).toContain(escapado(TEXTOS_DA_IA.faltaParaProducao));
+    const semVersao = aba({
+      dados: dados({
+        situacao: { ...dados().situacao, versaoPublicada: null },
+      }),
+    });
+    expect(botaoDesabilitado(semVersao, "Atendendo os contatos")).toBe(true);
   });
 
-  it("em produção: a opção escolhida, o chip verde próprio e Conversar com a equipe preso", () => {
+  it("em produção: a opção escolhida, o chip verde próprio e o seletor solto (01/12/2026)", () => {
     const html = aba({
       dados: dados({
         liberacao: liberacaoEm({ modo: NUMERO_INTEIRO }),
@@ -1125,13 +1133,10 @@ describe("onda 2: Atendendo os contatos e a pausa (item 11)", () => {
       'aria-pressed="true"',
     );
     expect(html).toContain(">Atendendo os contatos<");
-    expect(botaoDesabilitado(html, "Conversar com a equipe")).toBe(true);
-    expect(html).toContain(escapado(TEXTOS_DA_IA.emProducaoSoPeloPainel));
-    // Revisao da onda 2: em producao o seletor inteiro fica preso (so o
-    // Painel geral muda o modo; a clinica para pelo Pausar, que fica
-    // liberado).
-    expect(botaoDesabilitado(html, "Desligado")).toBe(true);
-    expect(botaoDesabilitado(html, "Só simulador")).toBe(true);
+    // Desde 01/12/2026 o administrador volta para a equipe ou desliga por
+    // aqui (o banco devolve a clinica a teste); a pausa continua.
+    expect(botaoDesabilitado(html, "Conversar com a equipe")).toBe(false);
+    expect(botaoDesabilitado(html, "Desligado")).toBe(false);
     expect(botaoDesabilitado(html, "Pausar o assistente")).toBe(false);
     // os cartoes dizem o que muda em producao
     expect(html).toContain(
@@ -1165,10 +1170,10 @@ describe("onda 2: Atendendo os contatos e a pausa (item 11)", () => {
     }
   });
 
-  // Revisao da onda 2: a pausa gravada continua valendo no "Só simulador"
-  // (e trava o simulador tambem). Sem o Retomar ali, so a equipe Conduzza,
-  // religando o WhatsApp, devolvia o botao.
-  it("pausado no Só simulador ou desligado: Retomar aparece, Pausar não, e a explicação diz que o simulador também para", () => {
+  // Revisao da onda 2: a pausa gravada continua valendo fora do WhatsApp
+  // (o modo simulador antigo do banco ou desligado). Sem o Retomar ali, so a
+  // equipe Conduzza, religando o WhatsApp, devolvia o botao.
+  it("pausado no modo simulador antigo ou desligado: Retomar aparece, Pausar não", () => {
     for (const liberacao of [
       liberacaoEm({ modo: "simulador", pausadaPelaClinica: true }),
       liberacaoEm({ liberada: false, pausadaPelaClinica: true }),
@@ -1178,7 +1183,8 @@ describe("onda 2: Atendendo os contatos e a pausa (item 11)", () => {
       expect(html).not.toContain("Pausar o assistente</button>");
       expect(html).toContain(escapado(TEXTOS_DA_IA.pausaExplicacao));
     }
-    expect(TEXTOS_DA_IA.pausaExplicacao).toContain("e no simulador");
+    // O simulador saiu em 01/12/2026: a explicacao nao fala mais dele.
+    expect(TEXTOS_DA_IA.pausaExplicacao).not.toContain("simulador");
     // O gestor ve o Retomar desabilitado, com a dica.
     const doGestor = aba({
       podeEditar: false,

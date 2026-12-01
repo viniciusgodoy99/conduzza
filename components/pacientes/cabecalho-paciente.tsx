@@ -6,18 +6,21 @@ import type { ContatoDaFicha } from "@/lib/queries/pacientes";
 
 // Identidade da ficha: quem e a pessoa, como falar com ela e o que ela ja
 // carrega de etiqueta derivada. Nada aqui e editavel: o cadastro tem bloco
-// proprio, na coluna da direita.
+// proprio. Os atalhos da ficha (Agendar, conversa, lista de espera) ficam a
+// direita do nome e descem para a linha de baixo quando nao cabem.
 export function CabecalhoPaciente({
   contato,
   etiquetas,
+  acoes,
 }: {
   contato: ContatoDaFicha;
   etiquetas: PatientTag[];
+  acoes?: React.ReactNode;
 }) {
   return (
     <header className="flex flex-wrap items-center gap-4">
       <ContactAvatar name={contato.name} phone={contato.phone_e164} size={56} />
-      <div className="grid min-w-0 gap-1.5">
+      <div className="grid min-w-0 grow gap-1.5">
         <h1 className="text-[24px] leading-[1.2] font-bold tracking-[-0.02em]">
           {contato.name ?? "Sem nome"}
         </h1>
@@ -37,6 +40,7 @@ export function CabecalhoPaciente({
         </p>
         <EtiquetasDoPaciente etiquetas={etiquetas} />
       </div>
+      {acoes}
     </header>
   );
 }

@@ -4,7 +4,6 @@ import { CalendarPlus, Hourglass, MessageSquareText } from "lucide-react";
 import Link from "next/link";
 
 import { BotaoIniciarConversa } from "@/components/atendimento/iniciar-conversa";
-import { BlocoFicha } from "@/components/pacientes/comum";
 import { DisabledWithHint } from "@/components/shared/permission-hint";
 import { Button } from "@/components/ui/button";
 
@@ -18,7 +17,9 @@ import { Button } from "@/components/ui/button";
 // registrada e para quem atende e edita pacientes; sem isso, visivel e
 // desabilitado com a dica. Cada atalho respeita a permissao do modulo DE
 // DESTINO: sem ela o botao fica visivel, desabilitado e com a dica (regra do
-// brief), em vez de levar a uma tela onde nada acontece.
+// brief), em vez de levar a uma tela onde nada acontece. Desde 01/12/2026
+// (pedido do dono) os atalhos moram no cabecalho da ficha, ao lado do nome,
+// e quebram linha na tela estreita; o cartao "Ações" saiu.
 function Atalho({
   href,
   pode,
@@ -34,7 +35,7 @@ function Atalho({
 }) {
   if (pode) {
     return (
-      <Button variant="outline" className="w-full" asChild>
+      <Button variant="outline" asChild>
         <Link href={href}>
           {icone}
           {children}
@@ -43,8 +44,8 @@ function Atalho({
     );
   }
   return (
-    <DisabledWithHint hint={dica} className="w-full">
-      <Button variant="outline" className="w-full" disabled>
+    <DisabledWithHint hint={dica}>
+      <Button variant="outline" disabled>
         {icone}
         {children}
       </Button>
@@ -94,44 +95,41 @@ export function AcoesPaciente({
       ? `Nenhuma conversa deste paciente atribuída a você. ${dicaIniciarConversa}`.trim()
       : dicaIniciarConversa;
   return (
-    <BlocoFicha titulo="Ações">
-      <div className="grid gap-2">
-        {conversationId !== null ? (
-          <Atalho
-            href={`/atendimento?conversa=${conversationId}`}
-            pode
-            dica=""
-            icone={<MessageSquareText aria-hidden />}
-          >
-            Abrir conversa
-          </Atalho>
-        ) : (
-          <BotaoIniciarConversa
-            clinicId={clinicId}
-            contato={{ id: contactId, nome, telefone }}
-            podeIniciar={podeIniciarConversa}
-            dicaSemPermissao={dicaDoInicio}
-            autorizado={autorizado}
-            className="w-full"
-          />
-        )}
+    <div className="flex flex-wrap gap-2">
+      <Atalho
+        href={`/agenda?agendar=${contactId}`}
+        pode={podeAgendar}
+        dica={dicaAgendar}
+        icone={<CalendarPlus aria-hidden />}
+      >
+        Agendar
+      </Atalho>
+      {conversationId !== null ? (
         <Atalho
-          href={`/agenda?agendar=${contactId}`}
-          pode={podeAgendar}
-          dica={dicaAgendar}
-          icone={<CalendarPlus aria-hidden />}
+          href={`/atendimento?conversa=${conversationId}`}
+          pode
+          dica=""
+          icone={<MessageSquareText aria-hidden />}
         >
-          Agendar
+          Abrir conversa
         </Atalho>
-        <Atalho
-          href={`/espera?adicionar=${contactId}`}
-          pode={podeEsperar}
-          dica={dicaEsperar}
-          icone={<Hourglass aria-hidden />}
-        >
-          Adicionar à lista de espera
-        </Atalho>
-      </div>
-    </BlocoFicha>
+      ) : (
+        <BotaoIniciarConversa
+          clinicId={clinicId}
+          contato={{ id: contactId, nome, telefone }}
+          podeIniciar={podeIniciarConversa}
+          dicaSemPermissao={dicaDoInicio}
+          autorizado={autorizado}
+        />
+      )}
+      <Atalho
+        href={`/espera?adicionar=${contactId}`}
+        pode={podeEsperar}
+        dica={dicaEsperar}
+        icone={<Hourglass aria-hidden />}
+      >
+        Adicionar à lista de espera
+      </Atalho>
+    </div>
   );
 }

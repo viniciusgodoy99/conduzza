@@ -34,7 +34,6 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -120,10 +119,10 @@ describe("rodapé da Tela 6", () => {
 
   it("descrição de publicar: a de uso só em uso", () => {
     expect(TEXTOS_DO_AGENTE.publicarDescricaoEmUso).toBe(
-      "A nova versão fica guardada em Versões e passa a valer nas conversas do WhatsApp assim que for publicada. O simulador sempre usa o rascunho.",
+      "A nova versão fica guardada em Versões e passa a valer nas conversas do WhatsApp assim que for publicada.",
     );
     expect(TEXTOS_DO_AGENTE.publicarDescricao).toBe(
-      "A nova versão fica guardada em Versões e passa a valer nas conversas quando o assistente for ligado no WhatsApp. O simulador sempre usa o rascunho.",
+      "A nova versão fica guardada em Versões e passa a valer nas conversas quando o assistente for ligado no WhatsApp.",
     );
   });
 });

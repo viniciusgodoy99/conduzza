@@ -1137,9 +1137,10 @@ export function tipoDoContatoDoBanco(valor: unknown): TipoDoContato | null {
  * agente_garantir_rascunho e restaurar_versao_do_agente). Quem decide se
  * falta algum e o banco (dados_que_faltam_para_marcar, pela ultima versao
  * publicada; o agendar recusa com faltam_dados): o que esta aqui e o que a
- * tela mostra e o que o motor le. A carteirinha nao e escolha daqui: e pedida
- * na consulta pelo convenio quando o Cadastro diz que o convenio ou o
- * procedimento a exige.
+ * tela mostra e o que o motor le. A carteirinha e pedida na consulta pelo
+ * convenio quando o Cadastro diz que o convenio ou o procedimento a exige e,
+ * desde 01/12/2026 (decisao do dono, coluna exige_carteirinha), em toda
+ * consulta pelo convenio quando a clinica marca a caixa. Particular nunca.
  *
  * Os dados que o paciente informa ficam a parte (dados_informados_na_
  * marcacao) e entram no cadastro do contato so quando a equipe APROVA a
@@ -1151,6 +1152,8 @@ export type DadosExigidos = {
   nomeCompleto: boolean;
   nascimento: boolean;
   cpf: boolean;
+  /** 01/12/2026: o numero da carteirinha em toda consulta pelo convenio. */
+  carteirinha: boolean;
 };
 
 export type DadoExigido = keyof DadosExigidos;
@@ -1178,6 +1181,11 @@ export const DADOS_EXIGIDOS: readonly {
     noTexto: "a data de nascimento",
   },
   { chave: "cpf", rotulo: "CPF", noTexto: "o CPF" },
+  {
+    chave: "carteirinha",
+    rotulo: "Carteirinha do convênio",
+    noTexto: "a carteirinha em toda consulta pelo convênio",
+  },
 ];
 
 /**
@@ -1187,7 +1195,7 @@ export const DADOS_EXIGIDOS: readonly {
  * ultima publicada.
  */
 export function dadosExigidosPadrao(): DadosExigidos {
-  return { nomeCompleto: true, nascimento: true, cpf: false };
+  return { nomeCompleto: true, nascimento: true, cpf: false, carteirinha: false };
 }
 
 /**
@@ -1199,11 +1207,13 @@ export function dadosExigidosDoBanco(linha: {
   exige_nome_completo?: unknown;
   exige_nascimento?: unknown;
   exige_cpf?: unknown;
+  exige_carteirinha?: unknown;
 }): DadosExigidos {
   return {
     nomeCompleto: linha.exige_nome_completo === true,
     nascimento: linha.exige_nascimento === true,
     cpf: linha.exige_cpf === true,
+    carteirinha: linha.exige_carteirinha === true,
   };
 }
 
@@ -1212,11 +1222,13 @@ export function dadosExigidosParaOBanco(dados: DadosExigidos): {
   exige_nome_completo: boolean;
   exige_nascimento: boolean;
   exige_cpf: boolean;
+  exige_carteirinha: boolean;
 } {
   return {
     exige_nome_completo: dados.nomeCompleto,
     exige_nascimento: dados.nascimento,
     exige_cpf: dados.cpf,
+    exige_carteirinha: dados.carteirinha,
   };
 }
 
@@ -1227,6 +1239,7 @@ export const dadosExigidosSchema = z.object({
   nomeCompleto: z.boolean({ error: ERRO_DO_DADO_EXIGIDO }),
   nascimento: z.boolean({ error: ERRO_DO_DADO_EXIGIDO }),
   cpf: z.boolean({ error: ERRO_DO_DADO_EXIGIDO }),
+  carteirinha: z.boolean({ error: ERRO_DO_DADO_EXIGIDO }),
 });
 
 // ---------------------------------------------------------------------------
@@ -2233,13 +2246,17 @@ export const personaSchema = z.object({
   ),
   /**
    * A frase de assistente virtual da clinica (decisao do dono de 09/11/2026).
-   * Vazio vira nulo: vale a frase padrao (fraseDoAssistenteVirtual). As regras
-   * do filtro ficam em problemaNoTextoDoAgente.
+   * Desde 01/12/2026 (decisao do dono) vazio fica vazio: a clinica tirou o
+   * aviso. Nulo (nunca escrita) continua valendo a padrao. As regras do
+   * filtro ficam em problemaNoTextoDoAgente.
    */
-  fraseDoAssistente: textoOpcional(
-    LIMITES_DO_AGENTE.fraseDoAssistente,
-    `A frase de assistente virtual vai até ${LIMITES_DO_AGENTE.fraseDoAssistente} caracteres.`,
-  ),
+  fraseDoAssistente: z
+    .string()
+    .trim()
+    .max(LIMITES_DO_AGENTE.fraseDoAssistente, {
+      error: `A frase de assistente virtual vai até ${LIMITES_DO_AGENTE.fraseDoAssistente} caracteres.`,
+    })
+    .nullable(),
 });
 
 export type PersonaDoAgente = z.output<typeof personaSchema>;
@@ -2718,6 +2735,16 @@ export type ConfigDoAgente = {
    */
   instrucoes: string | null;
   /**
+   * O prompt da clinica (decisao do dono de 01/12/2026; coluna prompt).
+   * Nulo = o padrao do codigo (TEXTO_FIXO_DO_AGENTE), que acompanha as
+   * melhorias. promptPadraoVersao: a versao do padrao quando ela escreveu.
+   */
+  prompt: string | null;
+  promptPadraoVersao: string | null;
+  /** O modelo e o raciocinio escolhidos. Nulos = os padroes do codigo. */
+  modelo: ModeloEscolhido | null;
+  esforco: EsforcoDoAgente | null;
+  /**
    * Rascunho: a base viva (knowledge_item, com ativas e inativas).
    * Publicada: o snapshot congelado (`conhecimento`), todas ativas.
    */
@@ -2745,6 +2772,10 @@ export function configPadraoDoAgente(): ConfigDoAgente {
     regras: regrasDaPassagemPadrao(),
     // [AG6 passagem] fim
     instrucoes: null,
+    prompt: null,
+    promptPadraoVersao: null,
+    modelo: null,
+    esforco: null,
     base: [],
   };
 }
@@ -2820,7 +2851,88 @@ export type LinhaDaConfigDoAgente = {
    * entra nos selects DEPOIS da migration aplicada (antes, 42703).
    */
   frase_do_assistente?: string | null;
+  /**
+   * 01/12/2026 (migration 20261201100000): o prompt, o modelo, o raciocinio
+   * e a carteirinha. Opcionais pelo mesmo motivo: fora do select leem os
+   * padroes (nulo e falso), e so entram nos selects DEPOIS da migration.
+   */
+  prompt?: string | null;
+  prompt_padrao_versao?: string | null;
+  modelo?: string | null;
+  esforco?: string | null;
+  exige_carteirinha?: boolean | null;
 };
+
+// ---------------------------------------------------------------------------
+// Prompt, modelo e raciocinio (decisao do dono de 01/12/2026)
+// ---------------------------------------------------------------------------
+
+/**
+ * Os modelos que a clinica escolhe: so os que tem preco em llm_preco (o
+ * custo de cada turno sai de la). O mesmo conjunto de MODELOS_DO_AGENTE
+ * (lib/integrations/llm/openai.ts; um teste confere) e do CHECK
+ * ai_agent_config_modelo_valido. O primeiro e o padrao do codigo.
+ */
+export const MODELOS_ESCOLHIVEIS = ["gpt-6.1-sol", "gpt-6-luna"] as const;
+export type ModeloEscolhido = (typeof MODELOS_ESCOLHIVEIS)[number];
+
+/** Na lista da aba Prompt (preco de llm_preco: o luna sai 20 vezes menos). */
+export const ROTULO_DO_MODELO: Readonly<Record<ModeloEscolhido, string>> = {
+  "gpt-6.1-sol": "gpt-6.1-sol (padrão, mais preciso)",
+  "gpt-6-luna": "gpt-6-luna (cerca de 20 vezes mais barato, erra mais regra)",
+};
+
+/**
+ * O nivel de raciocinio (reasoning.effort), no lugar da temperatura: com
+ * raciocinio, a API da OpenAI recusa temperatura. O primeiro e o padrao.
+ */
+export const ESFORCOS_DO_AGENTE = ["low", "medium", "high"] as const;
+export type EsforcoDoAgente = (typeof ESFORCOS_DO_AGENTE)[number];
+
+export const ROTULO_DO_ESFORCO: Readonly<Record<EsforcoDoAgente, string>> = {
+  low: "Baixo",
+  medium: "Médio",
+  high: "Alto",
+};
+
+/** O teto do prompt (o mesmo do CHECK ai_agent_config_prompt_valido). */
+export const LIMITE_DO_PROMPT = 60_000;
+
+export function ehModeloEscolhido(valor: unknown): valor is ModeloEscolhido {
+  return (
+    typeof valor === "string" &&
+    (MODELOS_ESCOLHIVEIS as readonly string[]).includes(valor)
+  );
+}
+
+export function ehEsforco(valor: unknown): valor is EsforcoDoAgente {
+  return (
+    typeof valor === "string" &&
+    (ESFORCOS_DO_AGENTE as readonly string[]).includes(valor)
+  );
+}
+
+/**
+ * Entrada da aba Prompt. prompt vazio vira nulo (o padrao); modelo e
+ * esforco nulos sao os padroes. promptPadraoVersao: a VERSAO_DO_PROMPT que a
+ * tela mostrava quando a pessoa editou (o servidor recalcula, nao confia).
+ */
+export const promptDoAgenteSchema = z.object({
+  prompt: z
+    .string()
+    .trim()
+    .max(LIMITE_DO_PROMPT, {
+      error: `O prompt vai até ${LIMITE_DO_PROMPT.toLocaleString("pt-BR")} caracteres.`,
+    })
+    .nullable()
+    .transform((valor) => (valor === null || valor === "" ? null : valor)),
+  modelo: z.enum(MODELOS_ESCOLHIVEIS, { error: "Escolha o modelo." }).nullable(),
+  esforco: z
+    .enum(ESFORCOS_DO_AGENTE, { error: "Escolha o nível de raciocínio." })
+    .nullable(),
+});
+
+export type PromptDoAgente = z.output<typeof promptDoAgenteSchema>;
 
 function ehTom(valor: unknown): valor is TomDoAgente {
   return (
@@ -2933,26 +3045,43 @@ export function personaParaOBanco(persona: PersonaDoAgente): {
 }
 
 /**
- * A frase de assistente virtual que vale: a da clinica, ou a padrao
- * (FRASE_DO_ASSISTENTE_VIRTUAL) quando ela nao tem (nula, vazia ou ausente
- * numa configuracao montada a mao). O aviso nunca fica vazio (P11a).
+ * O aviso de assistente virtual que vale antes da primeira resposta: a frase
+ * da clinica; a padrao (FRASE_DO_ASSISTENTE_VIRTUAL) quando ela nunca
+ * escreveu (nula ou ausente numa configuracao montada a mao); e nenhum
+ * (null) quando ela apagou o campo e publicou (decisao do dono de
+ * 01/12/2026: "se eu nao quiser colocar a frase, nao deveria ter um texto
+ * padrao").
  */
 export function fraseDoAssistenteVirtual(
   config: Pick<ConfigDoAgente, "fraseDoAssistente">,
-): string {
-  return config.fraseDoAssistente?.trim() || FRASE_DO_ASSISTENTE_VIRTUAL;
+): string | null {
+  if (config.fraseDoAssistente === null || config.fraseDoAssistente === undefined) {
+    return FRASE_DO_ASSISTENTE_VIRTUAL;
+  }
+  return config.fraseDoAssistente.trim() || null;
 }
 
 /**
  * A resposta ao "você é um robô?": a frase da clinica quando ela diz que e
- * virtual; senao, a padrao. Desde 10/11/2026 a frase nao precisa dizer
- * (decisao do dono), mas quem pergunta se e robo sempre ouve que e.
+ * virtual; senao (ou sem frase), a padrao. Desde 10/11/2026 a frase nao
+ * precisa dizer (decisao do dono), mas quem pergunta se e robo sempre ouve
+ * que e.
  */
 export function respostaAoRobo(
   config: Pick<ConfigDoAgente, "fraseDoAssistente">,
 ): string {
   const frase = fraseDoAssistenteVirtual(config);
-  return dizQueEVirtual(frase) ? frase : FRASE_DO_ASSISTENTE_VIRTUAL;
+  return frase !== null && dizQueEVirtual(frase)
+    ? frase
+    : FRASE_DO_ASSISTENTE_VIRTUAL;
+}
+
+/**
+ * A frase gravada: nula (nunca escrita, vale a padrao) ou o texto sem as
+ * pontas, vazio inclusive (a clinica tirou o aviso, 01/12/2026).
+ */
+function fraseDaLinha(valor: string | null | undefined): string | null {
+  return typeof valor === "string" ? valor.trim() : null;
 }
 
 function textoOuNulo(valor: string | null | undefined): string | null {
@@ -3011,7 +3140,7 @@ export function configDaLinha(
     usarEmoji: linha.use_emoji === true,
     saudacao: textoOuNulo(linha.greeting),
     encerramento: textoOuNulo(linha.closing),
-    fraseDoAssistente: textoOuNulo(linha.frase_do_assistente),
+    fraseDoAssistente: fraseDaLinha(linha.frase_do_assistente),
     habilidades: habilidadesComAgenda(linha.skills, agenda, prazos),
     horario: horarioDoBanco(linha),
     agenda,
@@ -3022,6 +3151,10 @@ export function configDaLinha(
     regras: regrasDaPassagemDoBanco(linha.escalation_rules),
     // [AG6 passagem] fim
     instrucoes: textoOuNulo(extras.instrucoes),
+    prompt: textoOuNulo(linha.prompt),
+    promptPadraoVersao: textoOuNulo(linha.prompt_padrao_versao),
+    modelo: ehModeloEscolhido(linha.modelo) ? linha.modelo : null,
+    esforco: ehEsforco(linha.esforco) ? linha.esforco : null,
     base: extras.base,
   };
 }
@@ -3197,6 +3330,9 @@ export type CampoDaMudanca =
   | "passagem"
   // [AG6 passagem] fim
   | "instrucoes"
+  | "prompt"
+  | "modelo"
+  | "esforco"
   | "base"
   | "primeira_publicacao";
 
@@ -3475,8 +3611,12 @@ export function diferencasDoRascunho(
   if (!mesmoTexto(rascunho.saudacao, referencia.saudacao)) {
     mudancas.push({ campo: "saudacao", rotulo: "Saudação" });
   }
-  // Ausente num lado (uma configuracao montada a mao) vale nulo, a padrao.
-  if (!mesmoTexto(rascunho.fraseDoAssistente, referencia.fraseDoAssistente)) {
+  // Ausente num lado (uma configuracao montada a mao) vale nulo, a padrao;
+  // vazio (a clinica tirou o aviso, 01/12/2026) e diferente de nulo.
+  if (
+    fraseDaLinha(rascunho.fraseDoAssistente) !==
+    fraseDaLinha(referencia.fraseDoAssistente)
+  ) {
     mudancas.push({
       campo: "fraseDoAssistente",
       rotulo: ROTULO_DO_CAMPO_DE_TEXTO.fraseDoAssistente,
@@ -3556,6 +3696,16 @@ export function diferencasDoRascunho(
   }
   if (!mesmoTexto(rascunho.instrucoes, referencia.instrucoes)) {
     mudancas.push(MUDANCA_DAS_INSTRUCOES);
+  }
+  // 01/12/2026: o prompt, o modelo e o raciocinio (ausente le nulo).
+  if (!mesmoTexto(rascunho.prompt, referencia.prompt)) {
+    mudancas.push({ campo: "prompt", rotulo: "Prompt" });
+  }
+  if ((rascunho.modelo ?? null) !== (referencia.modelo ?? null)) {
+    mudancas.push({ campo: "modelo", rotulo: "Modelo" });
+  }
+  if ((rascunho.esforco ?? null) !== (referencia.esforco ?? null)) {
+    mudancas.push({ campo: "esforco", rotulo: "Nível de raciocínio" });
   }
   mudancas.push(...mudancasDaBase(rascunho.base, referencia.base));
   if (publicada === null && mudancas.length === 0) {

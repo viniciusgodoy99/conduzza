@@ -343,7 +343,8 @@ export function montarFatosDoTurno(entrada: {
   const colados = [
     config.saudacao,
     config.encerramento,
-    // A frase de assistente virtual da clinica, ou a padrao (09/11/2026).
+    // A frase de assistente virtual da clinica, a padrao (09/11/2026) ou
+    // nenhuma (01/12/2026).
     fraseDaClinica,
     // A resposta ao "robô?", quando nao e a frase da clinica (10/11/2026).
     respostaDoRobo === fraseDaClinica ? null : respostaDoRobo,

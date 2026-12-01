@@ -142,11 +142,15 @@ vi.mock("@/lib/agente/contexto", () => ({
   carregarConfigDoRascunho: vi.fn(),
   carregarCatalogoDoAgente: vi.fn(),
 }));
-vi.mock("@/lib/agente/simulador", () => ({ simularTurno: vi.fn() }));
 
 const acoes = await import("@/app/(app)/agente/actions");
 
-const ENTRADA = { nomeCompleto: true, nascimento: true, cpf: false };
+const ENTRADA = {
+  nomeCompleto: true,
+  nascimento: true,
+  cpf: false,
+  carteirinha: false,
+};
 
 beforeEach(() => {
   banco = new Banco();
@@ -177,7 +181,7 @@ describe("dados para marcar consulta (salvarDadosExigidosAction)", () => {
     expect(banco.rpcs).toEqual([]);
   });
 
-  it("administrador, gestor e super admin gravam as três colunas no rascunho garantido", async () => {
+  it("administrador, gestor e super admin gravam as quatro colunas no rascunho garantido", async () => {
     for (const [papel, superAdmin] of [
       ["admin", false],
       ["gestor", false],
@@ -190,6 +194,7 @@ describe("dados para marcar consulta (salvarDadosExigidosAction)", () => {
           nomeCompleto: false,
           nascimento: true,
           cpf: true,
+          carteirinha: true,
         }),
         papel,
       ).toEqual({ ok: true });
@@ -205,6 +210,8 @@ describe("dados para marcar consulta (salvarDadosExigidosAction)", () => {
           exige_nome_completo: false,
           exige_nascimento: true,
           exige_cpf: true,
+          // 01/12/2026 (decisao do dono).
+          exige_carteirinha: true,
         },
       });
       // So o rascunho da clinica da sessao (a policy confere de novo).
@@ -233,9 +240,11 @@ describe("dados para marcar consulta (salvarDadosExigidosAction)", () => {
     for (const entrada of [
       {},
       { nomeCompleto: true, nascimento: true },
-      { nomeCompleto: "sim", nascimento: true, cpf: false },
-      { nomeCompleto: true, nascimento: null, cpf: false },
-      { ...ENTRADA, carteirinha: true },
+      // Sem a carteirinha (01/12/2026, a quarta caixa).
+      { nomeCompleto: true, nascimento: true, cpf: false },
+      { nomeCompleto: "sim", nascimento: true, cpf: false, carteirinha: false },
+      { nomeCompleto: true, nascimento: null, cpf: false, carteirinha: false },
+      { ...ENTRADA, outro: true },
       null,
       "tudo",
     ]) {

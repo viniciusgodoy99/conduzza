@@ -5457,3 +5457,21 @@ Mesma assinatura (`create or replace` a partir do corpo da 51; os trechos novos 
 - **Rollback:** reaplicar `semear_etiquetas_padrao` da `20260921100000` e excluir as linhas `pergunta_para_a_equipe` do catálogo (o gatilho `proteger_etiqueta_de_conversa` tira a chave das conversas).
 - **Tipos:** nenhum muda.
 
+
+## 54. Prompt, modelo e raciocínio por clínica; carteirinha nos dados para marcar; "Atendendo os contatos" pela aba (decisões do dono de 01/12/2026; migration `20261201100000_prompt_modelo_carteirinha_e_producao.sql`, ENSAIO OK em 206 ms; **aplicada na produção em 01/12/2026**, com o ok do dono, em 260 ms, antes do código; tipos conferidos com o gerador)
+
+| Coluna ou função | O que é |
+|---|---|
+| `ai_agent_config.prompt` | `text`, nula = o padrão do código (`TEXTO_FIXO_DO_AGENTE`). Até 60.000 caracteres (`ai_agent_config_prompt_valido`). Versionada: grava no rascunho, vale ao publicar, volta no restaurar. A sessão só lê; grava pela RPC `salvar_prompt_do_agente`. |
+| `ai_agent_config.prompt_padrao_versao` | A `VERSAO_DO_PROMPT` do padrão quando a clínica escreveu; diferente da atual, a aba avisa que o padrão mudou. |
+| `ai_agent_config.modelo` | Nula = o padrão; `gpt-6.1-sol` ou `gpt-6-luna` (os dois com preço em `llm_preco`). |
+| `ai_agent_config.esforco` | Nula = o padrão (`low`); `low`, `medium` ou `high`. É o `reasoning.effort`, no lugar da temperatura (a API recusa temperatura com raciocínio). |
+| `ai_agent_config.exige_carteirinha` | `boolean not null default false`. Marcada, a IA pede o número da carteirinha em toda consulta pelo convênio, além de quando o convênio ou o procedimento exige. Particular nunca. A sessão lê e grava (policy do rascunho, administrador e gestor). |
+| `salvar_prompt_do_agente(clínica, prompt, versão do padrão, modelo, raciocínio)` | `SECURITY DEFINER`. Administrador ativo com escrita ou equipe Conduzza (o gestor não, 42501); clínica da fase controlada ou de teste. Vazio vira nulo. Trilha `editou_prompt_do_agente`, sem o texto. |
+| `agente_garantir_rascunho`, `restaurar_versao_do_agente` | Copiam as cinco colunas (marcador `[prompt e carteirinha]`). |
+| `dados_que_faltam_para_marcar` | Com `exige_carteirinha` na versão publicada, falta a carteirinha em toda consulta pelo convênio (a que está no cadastro para esse convênio continua valendo). |
+| `definir_liberacao_da_ia` | `numero_inteiro` ("Atendendo os contatos") liga pelo administrador da clínica ou pela equipe Conduzza, sem o checklist. O estado da clínica acompanha o modo na mesma transação (teste para produção ao ligar; produção para teste em qualquer outra escolha), com a trilha `mudou_agente_da_clinica` (`pela: aba`). Ficam: versão publicada (P0001 `sem_versao_publicada`), número ligado (P0001 `sem_numero_ligado`) e clínica em teste (P0001 `agente_nao_habilitado`). Sai o P0001 `clinica_em_producao`. |
+| `definir_numero_da_ia` | O administrador liga número também com a clínica em produção. |
+| `definir_agente_da_clinica` | Produção sem conferir `requisitos_da_producao` (que fica só como informação no Painel geral). |
+
+O prompt não passa pelo filtro do CFM ao salvar (ele descreve as proibições, e o filtro o barraria); as travas continuam no filtro de saída, em cada resposta.

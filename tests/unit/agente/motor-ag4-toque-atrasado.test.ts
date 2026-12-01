@@ -68,7 +68,7 @@ const PASSO =
   "a resposta da pessoa citou outra mensagem (um botão tocado ou a resposta a uma mensagem antiga), e não a pergunta de confirmação";
 
 const LISTAR = () => ferramenta("consultar_minhas_consultas", {});
-const SEM_DADOS = { nomeCompleto: false, nascimento: false, cpf: false };
+const SEM_DADOS = { nomeCompleto: false, nascimento: false, cpf: false, carteirinha: false };
 
 let escrito: string[] = [];
 

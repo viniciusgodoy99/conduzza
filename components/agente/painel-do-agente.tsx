@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AbaConhecimento } from "@/components/agente/aba-conhecimento";
 import { AbaHabilidades } from "@/components/agente/aba-habilidades";
 import { AbaInstrucoes } from "@/components/agente/aba-instrucoes";
+import { AbaPrompt } from "@/components/agente/aba-prompt";
 import { AbaPersona } from "@/components/agente/aba-persona";
 import { AbaRegras } from "@/components/agente/aba-regras";
 import { AbaVersoes } from "@/components/agente/aba-versoes";
@@ -36,7 +37,6 @@ import {
   type AvisarNaoSalvo,
   type FormularioDoAgente,
 } from "@/components/agente/nao-salvo";
-import { Simulador } from "@/components/agente/simulador";
 import {
   abaDoAgente,
   abasVisiveis,
@@ -46,10 +46,6 @@ import {
   // [AG6 passagem] início
   TEXTOS_DA_PASSAGEM,
   // [AG6 passagem] fim
-  // [AG6b mídia] início
-  midiaLigadaNasHabilidades,
-  TEXTOS_DA_MIDIA,
-  // [AG6b mídia] fim
   TEXTOS_DO_AGENTE as T,
   type AbaDoAgente,
 } from "@/components/agente/textos";
@@ -85,7 +81,8 @@ import {
 
 // Painel da Tela 6 (Agente de IA), so nas clinicas da fase controlada (a
 // pagina decide no servidor). Desenho do docs/06 5.14 sobre o brief:
-// - duas colunas (configuracao 3fr, simulador 2fr fixo na rolagem);
+// - as abas na largura toda (o simulador saiu em 01/12/2026, decisao do
+//   dono; o teste e conversar com os telefones da equipe);
 // - abas line na URL (?aba=persona|habilidades|conhecimento|regras|
 //   instrucoes|versoes), a das instrucoes so para o super admin. A troca de
 //   aba so reescreve a URL (history.replaceState), sem ida ao servidor, e
@@ -155,6 +152,7 @@ export function chavesDosFormularios(config: DadosDoPainel["config"]): {
   // [AG6 passagem] início
   passagem: string;
   // [AG6 passagem] fim
+  prompt: string;
   instrucoes: string;
 } {
   const valores = {
@@ -176,6 +174,7 @@ export function chavesDosFormularios(config: DadosDoPainel["config"]): {
       config.dadosExigidos.nomeCompleto,
       config.dadosExigidos.nascimento,
       config.dadosExigidos.cpf,
+      config.dadosExigidos.carteirinha,
     ]),
     prazos: JSON.stringify([
       config.prazos.cancelarHoras,
@@ -184,6 +183,7 @@ export function chavesDosFormularios(config: DadosDoPainel["config"]): {
     // [AG6 passagem] início
     passagem: JSON.stringify(config.regras?.passagemPara ?? "fila"),
     // [AG6 passagem] fim
+    prompt: JSON.stringify([config.prompt, config.modelo, config.esforco]),
     instrucoes: JSON.stringify(config.instrucoes),
   };
   return Object.fromEntries(
@@ -250,6 +250,7 @@ export function PainelDoAgente({
       publico: avisar("publico"),
       regras: avisar("regras"),
       agenda: avisar("agenda"),
+      prompt: avisar("prompt"),
       instrucoes: avisar("instrucoes"),
     } satisfies Record<FormularioDoAgente, AvisarNaoSalvo>;
   }, []);
@@ -400,331 +401,343 @@ export function PainelDoAgente({
         </Aviso>
       ) : null}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]">
-        <div className="grid min-w-0 gap-4">
-          {/* Sempre montada: o leitor de tela anuncia o erro novo. */}
-          <div aria-live="polite" aria-atomic="true" className="grid gap-2">
-            {resultado ? (
-              <Aviso tom="alert" role="note">
-                {resultado}
-              </Aviso>
-            ) : null}
-          </div>
+      <div className="grid min-w-0 gap-4">
+        {/* Sempre montada: o leitor de tela anuncia o erro novo. */}
+        <div aria-live="polite" aria-atomic="true" className="grid gap-2">
+          {resultado ? (
+            <Aviso tom="alert" role="note">
+              {resultado}
+            </Aviso>
+          ) : null}
+        </div>
 
-          <Tabs value={aba} onValueChange={trocarAba} className="gap-4">
-            <TabsList aria-label="Configuração do assistente">
-              {abasVisiveis(superAdmin).map((item) => (
-                <TabsTrigger key={item.chave} value={item.chave}>
-                  {item.rotulo}
-                  {item.chave === "conhecimento" && base ? (
-                    <>
-                      {" "}
-                      <TabsCount>
-                        <span aria-hidden>{base.length}</span>
-                        <span className="sr-only">{base.length} perguntas</span>
-                      </TabsCount>
-                    </>
-                  ) : null}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+        <Tabs value={aba} onValueChange={trocarAba} className="gap-4">
+          <TabsList aria-label="Configuração do assistente">
+            {abasVisiveis(superAdmin).map((item) => (
+              <TabsTrigger key={item.chave} value={item.chave}>
+                {item.rotulo}
+                {item.chave === "conhecimento" && base ? (
+                  <>
+                    {" "}
+                    <TabsCount>
+                      <span aria-hidden>{base.length}</span>
+                      <span className="sr-only">{base.length} perguntas</span>
+                    </TabsCount>
+                  </>
+                ) : null}
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-            <TabsContent
-              value="persona"
-              forceMount
-              className="data-[state=inactive]:hidden"
-            >
-              <AbaPersona
-                key={`${chaves.persona}:${geracao.persona}`}
-                config={config}
-                podeEditar={podeEditar}
-                dica={dica}
-                pendente={pendente}
-                salvando={ocupado("persona")}
-                aoSalvar={(persona, retorno) =>
+          <TabsContent
+            value="persona"
+            forceMount
+            className="data-[state=inactive]:hidden"
+          >
+            <AbaPersona
+              key={`${chaves.persona}:${geracao.persona}`}
+              config={config}
+              podeEditar={podeEditar}
+              dica={dica}
+              pendente={pendente}
+              salvando={ocupado("persona")}
+              aoSalvar={(persona, retorno) =>
+                executar(
+                  "persona",
+                  () => acoes.salvarPersona(persona),
+                  T.personaSalva,
+                  retorno,
+                )
+              }
+              aoMudarNaoSalvo={avisos.persona}
+            />
+          </TabsContent>
+
+          <TabsContent
+            value="habilidades"
+            forceMount
+            className="data-[state=inactive]:hidden"
+          >
+            <AbaHabilidades
+              habilidades={config.habilidades}
+              agenda={config.agenda}
+              prazos={config.prazos}
+              podeEditar={podeEditar}
+              dica={dica}
+              pendente={pendente}
+              // [AG6b mídia] a dica da habilidade que o servidor ainda
+              // nao deixa valer
+              midiaNoServidor={dados.midiaNoServidor}
+              // [AG7 preparo] início
+              // a dica de "Enviar orientação de preparo" quando nenhum
+              // procedimento tem orientacao aprovada em vigor que as
+              // regras de hoje deixam sair (a pagina confere, para todo
+              // papel)
+              preparoDaHabilidade={dados.preparoDaHabilidade}
+              // [AG7 preparo] fim
+              ocupado={(chave) => ocupado(`habilidade-${chave}`)}
+              aoAlternar={(proximas, habilidade) =>
+                executar(
+                  `habilidade-${habilidade.chave}`,
+                  () => acoes.salvarHabilidades(proximas),
+                  proximas[habilidade.chave]
+                    ? T.habilidadeLigada(habilidade.titulo)
+                    : T.habilidadeDesligada(habilidade.titulo),
+                )
+              }
+            />
+          </TabsContent>
+
+          <TabsContent
+            value="conhecimento"
+            forceMount
+            className="data-[state=inactive]:hidden"
+          >
+            <AbaConhecimento
+              key={geracao.conhecimento}
+              base={base}
+              podeEditar={podeEditar}
+              dica={dica}
+              pendente={pendente}
+              ocupado={ocupado}
+              acoes={{
+                aoSalvar: (item, retorno) =>
                   executar(
-                    "persona",
-                    () => acoes.salvarPersona(persona),
-                    T.personaSalva,
+                    `salvar-${item.id ?? "nova"}`,
+                    () => acoes.salvarItemDaBase(item),
+                    item.id ? T.perguntaSalva : T.perguntaCriada,
                     retorno,
-                  )
-                }
-                aoMudarNaoSalvo={avisos.persona}
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="habilidades"
-              forceMount
-              className="data-[state=inactive]:hidden"
-            >
-              <AbaHabilidades
-                habilidades={config.habilidades}
-                agenda={config.agenda}
-                prazos={config.prazos}
-                podeEditar={podeEditar}
-                dica={dica}
-                pendente={pendente}
-                // [AG6b mídia] a dica da habilidade que o servidor ainda
-                // nao deixa valer
-                midiaNoServidor={dados.midiaNoServidor}
-                // [AG7 preparo] início
-                // a dica de "Enviar orientação de preparo" quando nenhum
-                // procedimento tem orientacao aprovada em vigor que as
-                // regras de hoje deixam sair (a pagina confere, para todo
-                // papel)
-                preparoDaHabilidade={dados.preparoDaHabilidade}
-                // [AG7 preparo] fim
-                ocupado={(chave) => ocupado(`habilidade-${chave}`)}
-                aoAlternar={(proximas, habilidade) =>
+                  ),
+                aoAtivar: (item, ativo) =>
                   executar(
-                    `habilidade-${habilidade.chave}`,
-                    () => acoes.salvarHabilidades(proximas),
-                    proximas[habilidade.chave]
-                      ? T.habilidadeLigada(habilidade.titulo)
-                      : T.habilidadeDesligada(habilidade.titulo),
-                  )
-                }
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="conhecimento"
-              forceMount
-              className="data-[state=inactive]:hidden"
-            >
-              <AbaConhecimento
-                key={geracao.conhecimento}
-                base={base}
-                podeEditar={podeEditar}
-                dica={dica}
-                pendente={pendente}
-                ocupado={ocupado}
-                acoes={{
-                  aoSalvar: (item, retorno) =>
-                    executar(
-                      `salvar-${item.id ?? "nova"}`,
-                      () => acoes.salvarItemDaBase(item),
-                      item.id ? T.perguntaSalva : T.perguntaCriada,
-                      retorno,
-                    ),
-                  aoAtivar: (item, ativo) =>
-                    executar(
-                      `ativar-${item.id}`,
-                      () => acoes.ativarItemDaBase(item.id, ativo),
-                      ativo ? T.perguntaAtivada : T.perguntaDesativada,
-                    ),
-                  aoExcluir: (item, retorno) =>
-                    executar(
-                      `excluir-${item.id}`,
-                      () => acoes.excluirItemDaBase(item.id),
-                      T.perguntaExcluida,
-                      retorno,
-                    ),
-                }}
-                aoMudarNaoSalvo={avisos.conhecimento}
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="regras"
-              forceMount
-              className="data-[state=inactive]:hidden"
-            >
-              <AbaRegras
-                chaveDoHorario={`${chaves.horario}:${geracao.regras}`}
-                horario={config.horario}
-                quemAtende={
-                  <CartaoDoPublico
-                    key={`${chaves.publico}:${geracao.publico}`}
-                    publico={config.publico}
-                    podeEditar={podeEditar}
-                    dica={dica}
-                    pendente={pendente}
-                    salvando={ocupado("publico")}
-                    aoSalvar={(publico, retorno) =>
-                      executar(
-                        "publico",
-                        () => acoes.salvarPublico(publico),
-                        T.publicoSalvo,
-                        retorno,
-                      )
-                    }
-                    aoMudarNaoSalvo={avisos.publico}
-                  />
-                }
-                limitesDaAgenda={
-                  <CartaoDaAgenda
-                    key={`${chaves.agenda}:${geracao.agenda}`}
-                    agenda={config.agenda}
-                    podeEditar={podeEditar}
-                    dica={dica}
-                    pendente={pendente}
-                    salvando={ocupado("agenda")}
-                    aoSalvar={(agenda, retorno) =>
-                      executar(
-                        "agenda",
-                        () => acoes.salvarAgenda(agenda),
-                        T.agendaSalva,
-                        retorno,
-                      )
-                    }
-                    aoMudarNaoSalvo={avisos.agenda}
-                  />
-                }
-                dadosParaMarcar={
-                  <CartaoDosDadosExigidos
-                    key={`${chaves.dados}:${geracao.agenda}`}
-                    dados={config.dadosExigidos}
-                    podeEditar={podeEditar}
-                    dica={dica}
-                    pendente={pendente}
-                    salvando={ocupado("dados")}
-                    aoSalvar={(dadosExigidos, retorno) =>
-                      executar(
-                        "dados",
-                        () => acoes.salvarDadosExigidos(dadosExigidos),
-                        T.dadosSalvos,
-                        retorno,
-                      )
-                    }
-                    aoMudarNaoSalvo={setDadosNaoSalvos}
-                  />
-                }
-                prazos={
-                  <CartaoDosPrazos
-                    key={`${chaves.prazos}:${geracao.agenda}`}
-                    prazos={config.prazos}
-                    podeEditar={podeEditar}
-                    dica={dica}
-                    pendente={pendente}
-                    salvando={ocupado("prazos")}
-                    aoSalvar={(prazos, retorno) =>
-                      executar(
-                        "prazos",
-                        () => acoes.salvarPrazos(prazos),
-                        T.prazosSalvos,
-                        retorno,
-                      )
-                    }
-                    aoMudarNaoSalvo={setPrazosNaoSalvos}
-                  />
-                }
-                // [AG6 passagem] início
-                passagem={
-                  <CartaoDaPassagem
-                    key={`${chaves.passagem}:${geracao.publico}`}
-                    passagemPara={config.regras?.passagemPara ?? "fila"}
-                    podeEditar={podeEditar}
-                    dica={dica}
-                    pendente={pendente}
-                    salvando={ocupado("passagem")}
-                    aoSalvar={(passagemPara, retorno) =>
-                      executar(
-                        "passagem",
-                        () => acoes.salvarPassagem(passagemPara),
-                        TEXTOS_DA_PASSAGEM.salva,
-                        retorno,
-                      )
-                    }
-                    aoMudarNaoSalvo={setPassagemNaoSalva}
-                  />
-                }
-                urgencia={<CartaoDaUrgencia />}
-                // [AG6 passagem] fim
-                podeEditar={podeEditar}
-                dica={dica}
-                pendente={pendente}
-                salvando={ocupado("horario")}
-                aoSalvar={(horario, retorno) =>
+                    `ativar-${item.id}`,
+                    () => acoes.ativarItemDaBase(item.id, ativo),
+                    ativo ? T.perguntaAtivada : T.perguntaDesativada,
+                  ),
+                aoExcluir: (item, retorno) =>
                   executar(
-                    "horario",
-                    () => acoes.salvarHorario(horario),
-                    T.horarioSalvo,
+                    `excluir-${item.id}`,
+                    () => acoes.excluirItemDaBase(item.id),
+                    T.perguntaExcluida,
                     retorno,
-                  )
-                }
-                aoMudarNaoSalvo={avisos.regras}
-              />
-            </TabsContent>
+                  ),
+              }}
+              aoMudarNaoSalvo={avisos.conhecimento}
+            />
+          </TabsContent>
 
-            <TabsContent
-              value="whatsapp"
-              forceMount
-              className="data-[state=inactive]:hidden"
-            >
-              {abaWhatsapp}
-            </TabsContent>
-
-            {superAdmin ? (
-              <TabsContent
-                value="instrucoes"
-                forceMount
-                className="data-[state=inactive]:hidden"
-              >
-                <AbaInstrucoes
-                  key={`${chaves.instrucoes}:${geracao.instrucoes}`}
-                  instrucoes={config.instrucoes}
-                  previa={dados.previaDoPrompt}
+          <TabsContent
+            value="regras"
+            forceMount
+            className="data-[state=inactive]:hidden"
+          >
+            <AbaRegras
+              chaveDoHorario={`${chaves.horario}:${geracao.regras}`}
+              horario={config.horario}
+              quemAtende={
+                <CartaoDoPublico
+                  key={`${chaves.publico}:${geracao.publico}`}
+                  publico={config.publico}
+                  podeEditar={podeEditar}
+                  dica={dica}
                   pendente={pendente}
-                  salvando={ocupado("instrucoes")}
-                  aoSalvar={(entrada, retorno) =>
+                  salvando={ocupado("publico")}
+                  aoSalvar={(publico, retorno) =>
                     executar(
-                      "instrucoes",
-                      () => acoes.salvarInstrucoes(entrada),
-                      T.instrucoesSalvas,
+                      "publico",
+                      () => acoes.salvarPublico(publico),
+                      T.publicoSalvo,
                       retorno,
                     )
                   }
-                  aoMudarNaoSalvo={avisos.instrucoes}
+                  aoMudarNaoSalvo={avisos.publico}
                 />
-              </TabsContent>
-            ) : null}
+              }
+              limitesDaAgenda={
+                <CartaoDaAgenda
+                  key={`${chaves.agenda}:${geracao.agenda}`}
+                  agenda={config.agenda}
+                  podeEditar={podeEditar}
+                  dica={dica}
+                  pendente={pendente}
+                  salvando={ocupado("agenda")}
+                  aoSalvar={(agenda, retorno) =>
+                    executar(
+                      "agenda",
+                      () => acoes.salvarAgenda(agenda),
+                      T.agendaSalva,
+                      retorno,
+                    )
+                  }
+                  aoMudarNaoSalvo={avisos.agenda}
+                />
+              }
+              dadosParaMarcar={
+                <CartaoDosDadosExigidos
+                  key={`${chaves.dados}:${geracao.agenda}`}
+                  dados={config.dadosExigidos}
+                  podeEditar={podeEditar}
+                  dica={dica}
+                  pendente={pendente}
+                  salvando={ocupado("dados")}
+                  aoSalvar={(dadosExigidos, retorno) =>
+                    executar(
+                      "dados",
+                      () => acoes.salvarDadosExigidos(dadosExigidos),
+                      T.dadosSalvos,
+                      retorno,
+                    )
+                  }
+                  aoMudarNaoSalvo={setDadosNaoSalvos}
+                />
+              }
+              prazos={
+                <CartaoDosPrazos
+                  key={`${chaves.prazos}:${geracao.agenda}`}
+                  prazos={config.prazos}
+                  podeEditar={podeEditar}
+                  dica={dica}
+                  pendente={pendente}
+                  salvando={ocupado("prazos")}
+                  aoSalvar={(prazos, retorno) =>
+                    executar(
+                      "prazos",
+                      () => acoes.salvarPrazos(prazos),
+                      T.prazosSalvos,
+                      retorno,
+                    )
+                  }
+                  aoMudarNaoSalvo={setPrazosNaoSalvos}
+                />
+              }
+              // [AG6 passagem] início
+              passagem={
+                <CartaoDaPassagem
+                  key={`${chaves.passagem}:${geracao.publico}`}
+                  passagemPara={config.regras?.passagemPara ?? "fila"}
+                  podeEditar={podeEditar}
+                  dica={dica}
+                  pendente={pendente}
+                  salvando={ocupado("passagem")}
+                  aoSalvar={(passagemPara, retorno) =>
+                    executar(
+                      "passagem",
+                      () => acoes.salvarPassagem(passagemPara),
+                      TEXTOS_DA_PASSAGEM.salva,
+                      retorno,
+                    )
+                  }
+                  aoMudarNaoSalvo={setPassagemNaoSalva}
+                />
+              }
+              urgencia={<CartaoDaUrgencia />}
+              // [AG6 passagem] fim
+              podeEditar={podeEditar}
+              dica={dica}
+              pendente={pendente}
+              salvando={ocupado("horario")}
+              aoSalvar={(horario, retorno) =>
+                executar(
+                  "horario",
+                  () => acoes.salvarHorario(horario),
+                  T.horarioSalvo,
+                  retorno,
+                )
+              }
+              aoMudarNaoSalvo={avisos.regras}
+            />
+          </TabsContent>
 
+          <TabsContent
+            value="whatsapp"
+            forceMount
+            className="data-[state=inactive]:hidden"
+          >
+            {abaWhatsapp}
+          </TabsContent>
+
+          <TabsContent
+            value="prompt"
+            forceMount
+            className="data-[state=inactive]:hidden"
+          >
+            <AbaPrompt
+              key={`${chaves.prompt}:${geracao.prompt}`}
+              config={config}
+              padrao={dados.promptPadrao}
+              versaoDoPadrao={dados.versaoDoPromptPadrao}
+              podeEditar={dados.podeEditarPrompt}
+              dica={
+                dados.podeEditarPrompt
+                  ? null
+                  : "Somente o administrador da clínica ou a equipe Conduzza muda o prompt."
+              }
+              pendente={pendente}
+              salvando={ocupado("prompt")}
+              aoSalvar={(entrada, retorno) =>
+                executar(
+                  "prompt",
+                  () => acoes.salvarPrompt(entrada),
+                  "Prompt salvo no rascunho.",
+                  retorno,
+                )
+              }
+              aoMudarNaoSalvo={avisos.prompt}
+            />
+          </TabsContent>
+
+          {superAdmin ? (
             <TabsContent
-              value="versoes"
+              value="instrucoes"
               forceMount
               className="data-[state=inactive]:hidden"
             >
-              <AbaVersoes
-                versoes={dados.versoes}
-                mudancasDoRascunho={
-                  dados.versoes && dados.versoes.length > 0 ? mudancas : []
-                }
-                timezone={dados.timezone}
-                podeEditar={podeEditar}
-                dica={dica}
+              <AbaInstrucoes
+                key={`${chaves.instrucoes}:${geracao.instrucoes}`}
+                instrucoes={config.instrucoes}
+                previa={dados.previaDoPrompt}
                 pendente={pendente}
-                ocupado={ocupado}
-                emUsoNoWhatsapp={dados.emUsoNoWhatsapp}
-                aoRestaurar={(versao, retorno) =>
+                salvando={ocupado("instrucoes")}
+                aoSalvar={(entrada, retorno) =>
                   executar(
-                    `restaurar-${versao}`,
-                    () => acoes.restaurarVersao(versao),
-                    T.restaurada(versao),
+                    "instrucoes",
+                    () => acoes.salvarInstrucoes(entrada),
+                    T.instrucoesSalvas,
                     retorno,
                   )
                 }
+                aoMudarNaoSalvo={avisos.instrucoes}
               />
             </TabsContent>
-          </Tabs>
-        </div>
+          ) : null}
 
-        <Simulador
-          className="lg:sticky lg:top-6 lg:max-h-[calc(100dvh-14rem)]"
-          nomeDoAssistente={config.nome}
-          podeUsar={podeEditar}
-          dica={dica}
-          motivo={dados.motivoDoSimulador}
-          aoSimular={acoes.simular}
-          // [AG6b mídia] D-62: com midia ligada no rascunho (que o simulador
-          // usa), a nota de que audio, foto e documento sao so do WhatsApp
-          notaDaMidia={
-            midiaLigadaNasHabilidades(config.habilidades)
-              ? TEXTOS_DA_MIDIA.simulador
-              : null
-          }
-        />
+          <TabsContent
+            value="versoes"
+            forceMount
+            className="data-[state=inactive]:hidden"
+          >
+            <AbaVersoes
+              versoes={dados.versoes}
+              mudancasDoRascunho={
+                dados.versoes && dados.versoes.length > 0 ? mudancas : []
+              }
+              timezone={dados.timezone}
+              podeEditar={podeEditar}
+              dica={dica}
+              pendente={pendente}
+              ocupado={ocupado}
+              emUsoNoWhatsapp={dados.emUsoNoWhatsapp}
+              aoRestaurar={(versao, retorno) =>
+                executar(
+                  `restaurar-${versao}`,
+                  () => acoes.restaurarVersao(versao),
+                  T.restaurada(versao),
+                  retorno,
+                )
+              }
+            />
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* Rodape fixo: a ultima publicada, o contador e o unico lime da

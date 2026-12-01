@@ -32,7 +32,6 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -58,6 +57,7 @@ const NENHUM: DadosExigidos = {
   nomeCompleto: false,
   nascimento: false,
   cpf: false,
+  carteirinha: false,
 };
 
 type Props = Parameters<typeof CartaoDosDadosExigidos>[0];
@@ -102,15 +102,21 @@ function aberturaDoBotao(html: string, rotulo: string): string {
 }
 
 describe("Dados para marcar consulta: o cartão", () => {
-  it("o título, as três caixas com rótulo e o que a IA faz com elas", () => {
+  it("o título, as quatro caixas com rótulo e o que a IA faz com elas", () => {
     const html = cartao();
     const visivel = texto(html);
     expect(visivel).toContain("Dados para marcar consulta");
     expect(visivel).toContain(TEXTOS_DO_AGENTE.dadosLegenda);
-    for (const rotulo of ["Nome completo", "Data de nascimento", "CPF"]) {
+    // 01/12/2026 (decisao do dono): a carteirinha virou caixa.
+    for (const rotulo of [
+      "Nome completo",
+      "Data de nascimento",
+      "CPF",
+      "Carteirinha do convênio",
+    ]) {
       expect(visivel).toContain(rotulo);
     }
-    expect(caixas(html)).toHaveLength(3);
+    expect(caixas(html)).toHaveLength(4);
     // A frase do cadastro (D-7) fica no "?" do titulo (pedido do dono de
     // 26/11/2026), com o texto escondido para o leitor de tela; a da
     // carteirinha, escrita. Revisao final da AG3 (achado 8): a regra real, o
@@ -129,12 +135,13 @@ describe("Dados para marcar consulta: o cartão", () => {
     expect(nascimento).toContain('aria-checked="true"');
     expect(cpf).toContain('aria-checked="false"');
     const tudo = caixas(
-      cartao({ dados: { nomeCompleto: false, nascimento: false, cpf: true } }),
+      cartao({ dados: { nomeCompleto: false, nascimento: false, cpf: true, carteirinha: false } }),
     );
     expect(tudo.map((tag) => tag.includes('aria-checked="true"'))).toEqual([
       false,
       false,
       true,
+      false,
     ]);
   });
 
@@ -148,14 +155,18 @@ describe("Dados para marcar consulta: o cartão", () => {
       expect(caixa).toContain("after:-inset-3");
     }
     // A linha da caixa tem 40px de altura minima.
-    expect(html.match(/min-h-10 items-center gap-3/g) ?? []).toHaveLength(3);
+    expect(html.match(/min-h-10 items-center gap-3/g) ?? []).toHaveLength(4);
   });
 
   it("nenhuma marcada: o aviso de que o assistente marca sem pedir esses dados", () => {
     expect(nenhumDadoExigido(NENHUM)).toBe(true);
     expect(nenhumDadoExigido(dadosExigidosPadrao())).toBe(false);
     expect(
-      nenhumDadoExigido({ nomeCompleto: false, nascimento: false, cpf: true }),
+      nenhumDadoExigido({ nomeCompleto: false, nascimento: false, cpf: true, carteirinha: false }),
+    ).toBe(false);
+    // So a carteirinha marcada: ela ainda e pedida pelo convenio.
+    expect(
+      nenhumDadoExigido({ ...NENHUM, carteirinha: true }),
     ).toBe(false);
     // "esses dados": a carteirinha continua pela regra do Cadastro.
     expect(texto(cartao({ dados: NENHUM }))).toContain(
@@ -174,7 +185,7 @@ describe("Dados para marcar consulta: o cartão", () => {
 
   it("recepção: as caixas e o Salvar visíveis e presos, com a dica", () => {
     const html = cartao({ podeEditar: false, dica: DICA_RECEPCAO });
-    expect(caixas(html)).toHaveLength(3);
+    expect(caixas(html)).toHaveLength(4);
     expect(html).toMatch(/<fieldset disabled=""/);
     expect(html).toMatch(
       /<span tabindex="0"[^>]*cursor-not-allowed[^>]*><button[^>]*type="submit"[^>]*disabled=""[^>]*>Salvar dados/,
@@ -202,7 +213,7 @@ describe("Dados para marcar consulta: no painel", () => {
     const html = painel(
       dadosDeTeste({
         config: configDeTeste({
-          dadosExigidos: { nomeCompleto: false, nascimento: true, cpf: true },
+          dadosExigidos: { nomeCompleto: false, nascimento: true, cpf: true, carteirinha: false },
         }),
       }),
     );
@@ -215,7 +226,7 @@ describe("Dados para marcar consulta: no painel", () => {
     const doCartao = html.slice(dados, gatilhos);
     expect(
       caixas(doCartao).map((tag) => tag.includes('aria-checked="true"')),
-    ).toEqual([false, true, true]);
+    ).toEqual([false, true, true, false]);
     expect(texto(html)).toContain("Salvar dados");
   });
 

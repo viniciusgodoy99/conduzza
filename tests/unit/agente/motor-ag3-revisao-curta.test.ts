@@ -872,7 +872,7 @@ describe("achado 10: o simulador espelha agendar_pela_ia", () => {
       catalogo: CATALOGO,
       config: {
         ...configComAgenda(),
-        dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: false },
+        dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: false, carteirinha: false },
       },
       fuso: FUSO,
     });

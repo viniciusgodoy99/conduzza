@@ -31,7 +31,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
-// Dialogo e gaveta renderizam no lugar (sem portal), so quando abertos.
+// Os dialogos (e o detalhe do lead) renderizam no lugar (sem portal), so
+// quando abertos.
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ open, children }: { open: boolean; children: ReactNode }) =>
     open ? <div data-parte="dialogo">{children}</div> : null,
@@ -42,16 +43,6 @@ vi.mock("@/components/ui/dialog", () => ({
     <p>{children}</p>
   ),
   DialogFooter: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
-}));
-vi.mock("@/components/ui/sheet", () => ({
-  Sheet: ({ open, children }: { open: boolean; children: ReactNode }) =>
-    open ? <div data-parte="gaveta">{children}</div> : null,
-  SheetContent: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
-  SheetHeader: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
-  SheetTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  SheetFooter: ({ children }: ComponentProps<"div">) => (
-    <div data-parte="rodape">{children}</div>
-  ),
 }));
 // A dica vira atributo, para o teste ler o porque do botao desabilitado.
 vi.mock("@/components/shared/permission-hint", () => ({

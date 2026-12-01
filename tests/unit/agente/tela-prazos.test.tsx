@@ -26,9 +26,8 @@ import { DICA_RECEPCAO, ITEM_ATIVO, VERSAO_2 } from "./tela-fixtures";
 // o cartao "Prazos para cancelar e remarcar" em Regras e limites (os dois
 // campos vazios, a ajuda, o Salvar proprio, o aviso de habilidade
 // desligada, o erro do Zod da configuracao e a recepcao travada com a
-// dica), o lugar dele na aba, a chave propria, o "o que mudou" e os
-// cenarios do simulador. Tudo renderizado no servidor; nada aqui chama acao
-// nem rede.
+// dica), o lugar dele na aba, a chave propria e o "o que mudou". Tudo
+// renderizado no servidor; nada aqui chama acao nem rede.
 
 vi.mock("@/components/agente/acoes", () => ({
   acoesDoAgente: {
@@ -45,7 +44,6 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -57,8 +55,7 @@ const { avisoDosPrazos, CartaoDosPrazos } =
   await import("@/components/agente/cartao-dos-prazos");
 const { chavesDosFormularios, PainelDoAgente } =
   await import("@/components/agente/painel-do-agente");
-const { CENARIOS_DO_SIMULADOR, TEXTOS_DO_AGENTE } =
-  await import("@/components/agente/textos");
+const { TEXTOS_DO_AGENTE } = await import("@/components/agente/textos");
 const { configDeTeste, dadosDeTeste } = await import("./tela-fixtures");
 
 const AGENDA: AgendaDoAgente = { antecedenciaHoras: 2, horizonteDias: 30 };
@@ -520,25 +517,6 @@ describe("no painel", () => {
   });
 });
 
-describe("simulador: os cenários de cancelar e remarcar", () => {
-  it("existem, depois dos quatro do brief, e não têm dado pessoal", () => {
-    const chaves = CENARIOS_DO_SIMULADOR.map((c) => c.chave);
-    // Logo depois dos quatro do brief (a AG5 acrescenta a lista de espera
-    // depois deles).
-    expect(chaves.slice(4, 6)).toEqual(["cancelar", "remarcar"]);
-    for (const chave of ["cancelar", "remarcar"]) {
-      const cenario = CENARIOS_DO_SIMULADOR.find((c) => c.chave === chave);
-      expect(cenario?.mensagem, chave).not.toMatch(/\d{4,}|@/);
-    }
-    expect(
-      CENARIOS_DO_SIMULADOR.find((c) => c.chave === "cancelar")?.rotulo,
-    ).toBe("Paciente querendo cancelar");
-    expect(
-      CENARIOS_DO_SIMULADOR.find((c) => c.chave === "remarcar")?.rotulo,
-    ).toBe("Paciente querendo remarcar");
-  });
-});
-
 describe("cópia", () => {
   it("sem travessão e sem jargão", () => {
     const T = TEXTOS_DO_AGENTE;
@@ -549,15 +527,10 @@ describe("cópia", () => {
       ["prazoDeRemarcarVazio", T.prazoDeRemarcarVazio],
       ["salvarPrazos", T.salvarPrazos],
       ["prazosSalvos", T.prazosSalvos],
-      ["simuladorDescricao", T.simuladorDescricao],
       ["restaurarDescricao", T.restaurarDescricao],
       ["cartao", texto(cartao())],
       ["recepcao", texto(cartao({ podeEditar: false, dica: DICA_RECEPCAO }))],
       ["habilidades", texto(habilidades())],
-      ...CENARIOS_DO_SIMULADOR.flatMap((c): [string, string][] => [
-        [`${c.chave}.rotulo`, c.rotulo],
-        [`${c.chave}.mensagem`, c.mensagem],
-      ]),
     ];
     for (const [chave, amostra] of amostras) {
       expect(amostra, chave).not.toMatch(/[—–]/);

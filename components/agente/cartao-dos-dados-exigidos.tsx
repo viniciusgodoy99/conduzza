@@ -39,8 +39,10 @@ import {
 // para marcar consulta: o que o assistente pede ao paciente antes de marcar
 // (nome completo, data de nascimento e CPF). Versionado como a antecedencia
 // e o horizonte: grava no RASCUNHO (salvarDadosExigidosAction, colunas
-// exige_*), vale ao publicar e volta no restaurar. A carteirinha nao e
-// escolha daqui (vem do Cadastro: convenio ou procedimento que a exige).
+// exige_*), vale ao publicar e volta no restaurar. Desde 01/12/2026 (decisao
+// do dono) a carteirinha tambem e caixa daqui: marcada, a IA pede o numero
+// em toda consulta pelo convenio; desmarcada, so quando o Cadastro diz que o
+// convenio ou o procedimento a exige.
 //
 // Formulario com o proprio Salvar, por isso Checkbox e nao Switch (C31: a
 // caixa so vale ao salvar e publicar). O que foi marcado e nao salvo avisa o
@@ -57,7 +59,9 @@ import {
 
 /** Nenhuma caixa marcada: o aviso de que a IA marca sem pedir dado. */
 export function nenhumDadoExigido(dados: DadosExigidos): boolean {
-  return !dados.nomeCompleto && !dados.nascimento && !dados.cpf;
+  return (
+    !dados.nomeCompleto && !dados.nascimento && !dados.cpf && !dados.carteirinha
+  );
 }
 
 export function CartaoDosDadosExigidos({
@@ -146,15 +150,18 @@ export function CartaoDosDadosExigidos({
                       <FormLabel className="text-[13.5px]">
                         {dado.rotulo}
                       </FormLabel>
+                      {/* 01/12/2026: a caixa da carteirinha vale so pelo
+                          convenio; particular nunca pede. */}
+                      {dado.chave === "carteirinha" ? (
+                        <span className="text-[13px] text-text-secondary">
+                          {T.dadosCarteirinha}
+                        </span>
+                      ) : null}
                     </FormItem>
                   )}
                 />
               ))}
             </fieldset>
-
-            <p className="text-[13px] text-text-secondary">
-              {T.dadosCarteirinha}
-            </p>
 
             {nenhumDadoExigido(atuais) ? (
               <Aviso tom="info" role="note">

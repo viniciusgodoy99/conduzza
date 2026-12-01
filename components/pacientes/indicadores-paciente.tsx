@@ -9,7 +9,7 @@ import type { IndicadoresDoPaciente } from "@/lib/domain/pacientes-ui";
 // sumir no dia, entao nao entra na conta. Sem consulta nenhuma a taxa NAO
 // existe e o cartao diz "Ainda não medido" com o porque na dica, nunca 0%,
 // que leria como paciente que nunca aparece, nem traco. Sem lime: o lime da
-// ficha e o "Salvar cadastro".
+// ficha e o "Salvar" do cadastro.
 //
 // O DOM que o e2e usa continua: o span do rotulo e filho direto do cartao,
 // com o icone dentro, e "33" + "%" saem colados no texto do cartao.

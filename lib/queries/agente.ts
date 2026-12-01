@@ -48,9 +48,12 @@ import { fetchProfileNames } from "@/lib/queries/profiles";
  * A frase de assistente virtual (frase_do_assistente, decisao do dono de
  * 09/11/2026) tem o mesmo grant desde a migration 20261109120000, com a
  * mesma regra: a migration vai primeiro.
+ * O prompt, o modelo, o raciocinio e a carteirinha (decisao do dono de
+ * 01/12/2026) tem grant de select desde a migration 20261201100000, com a
+ * mesma regra: a migration vai primeiro.
  */
 export const COLUNAS_DA_CONFIG_DO_AGENTE =
-  "id, version, status, agent_name, tone, use_emoji, greeting, closing, frase_do_assistente, skills, operating_mode, fallback_minutes, operating_hours, agenda_antecedencia_horas, agenda_horizonte_dias, publico_atendido, exige_nome_completo, exige_nascimento, exige_cpf, cancelar_antecedencia_horas, remarcar_antecedencia_horas, escalation_rules, conhecimento, published_at, published_by";
+  "id, version, status, agent_name, tone, use_emoji, greeting, closing, frase_do_assistente, skills, operating_mode, fallback_minutes, operating_hours, agenda_antecedencia_horas, agenda_horizonte_dias, publico_atendido, exige_nome_completo, exige_nascimento, exige_cpf, exige_carteirinha, cancelar_antecedencia_horas, remarcar_antecedencia_horas, escalation_rules, prompt, prompt_padrao_versao, modelo, esforco, conhecimento, published_at, published_by";
 
 type LinhaDaSessao = LinhaDaConfigDoAgente & {
   id: string;

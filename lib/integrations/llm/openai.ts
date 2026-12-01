@@ -276,17 +276,25 @@ export function modeloDoAgente(
     : null;
 }
 
+/** O nivel de raciocinio que a clinica escolhe (aba Prompt, 01/12/2026). */
+export type EsforcoDoAgente = "low" | "medium" | "high";
+
 /**
  * Parametros fixos de toda chamada do agente. store false sempre; com
  * raciocinio ligado, o item de raciocinio volta cifrado
  * (reasoning.encrypted_content) para o historico ir inteiro na proxima
  * chamada sem guardar nada na OpenAI. Sem temperature (com raciocinio a API
- * recusa) e service_tier "default" (o preco de llm_preco e o Standard).
+ * recusa) e service_tier "default" (o preco de llm_preco e o Standard). O
+ * raciocinio e o da clinica (decisao do dono de 01/12/2026, no lugar da
+ * temperatura) ou, sem escolha, o padrao do modelo.
  */
-export function parametrosFixosDoAgente(modelo: ModeloDoAgente) {
+export function parametrosFixosDoAgente(
+  modelo: ModeloDoAgente,
+  esforco: EsforcoDoAgente | null = null,
+) {
   return {
     model: modelo,
-    reasoning: { effort: MODELOS_DO_AGENTE[modelo].esforco },
+    reasoning: { effort: esforco ?? MODELOS_DO_AGENTE[modelo].esforco },
     include: ["reasoning.encrypted_content"],
     store: false,
     service_tier: "default",

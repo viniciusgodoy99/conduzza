@@ -333,7 +333,8 @@ describe("texto fixo da onda 2", () => {
       "nunca diga que um profissional faz ou atende algo que não está no bloco nem no que a ferramenta trouxe",
       'Profissional com "marcação só com a equipe" não é marcado por você',
       "Nunca diga à pessoa o que o cadastro mostra sobre ela",
-      "o sistema também coloca um aviso de que quem responde é a assistente virtual da clínica: não repita esse aviso.",
+      // 01/12/2026: o aviso pode nao existir; o bloco <atendimento> diz.
+      "Quando o bloco <atendimento> disser que a clínica tem aviso de assistente virtual, o sistema o coloca antes da sua primeira resposta da conversa: não repita esse aviso.",
     ]) {
       expect(TEXTO_FIXO_DO_AGENTE).toContain(trecho);
     }

@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import {
   avisoDeContatoDaClinica,
-  escolhaAtual,
   MODO_DA_ESCOLHA,
   telefoneDaEquipeSchema,
   TEXTOS_DA_IA,
@@ -152,7 +151,10 @@ const E164 = /^\+[1-9][0-9]{7,14}$/;
 const clinicaDoPainel = z.uuid().optional();
 
 const escolhaSchema = z
-  .object({ escolha: z.enum(["desligado", "simulador", "equipe"]) })
+  // O simulador saiu em 01/12/2026 (decisao do dono): a aba nao grava mais
+  // o modo "simulador". "Atendendo os contatos" (producao) liga por aqui
+  // desde o mesmo dia ("Pode desconsiderar esses 12 pre requisitos").
+  .object({ escolha: z.enum(["desligado", "equipe", "producao"]) })
   .strict();
 
 const alternarNumeroSchema = z
@@ -375,10 +377,14 @@ function textoDoErro(kind: string, error: ErroDoBanco, outro: string): string {
     // [AG6b mídia] fim
     return TEXTOS_DA_IA.telefoneInvalido;
   }
-  // A clinica em producao (migration 20261022120000, revisao da onda 2): o
-  // modo so muda pelo Painel geral.
-  if (kind.startsWith("escolha_") && codigo === "P0001" && chave === "clinica_em_producao") {
-    return TEXTOS_DA_IA.emProducaoSoPeloPainel;
+  // "Atendendo os contatos" sem o minimo (migration 20261201100000): sem
+  // versao publicada, sem numero ligado ou com o agente nao habilitado.
+  if (
+    kind === "escolha_producao" &&
+    codigo === "P0001" &&
+    (chave === "sem_versao_publicada" || chave === "sem_numero_ligado")
+  ) {
+    return TEXTOS_DA_IA.faltaParaProducao;
   }
   // A pausa (migration 20261022120000): sem a linha de liberacao nao ha o
   // que pausar nem retomar; a conta suspensa tem a chave propria.
@@ -438,11 +444,11 @@ async function garantirLinha(
  * (modo contatos do banco) exige ao menos um numero ligado que ainda e
  * numero ativo da clinica e ao menos um telefone ligado, conferidos de novo
  * aqui com a leitura do banco. Numero ligado e desconectado nao e falta (a
- * aba mostra o motivo da parada; reconectar nao pede ligar de novo). A
- * producao nunca e escolhida aqui (so o Painel geral), e com o assistente
- * em producao nenhum modo muda por aqui (revisao da onda 2: "Só simulador"
- * ou "Desligado" gravavam o modo com o estado ainda producao; a clinica
- * para pelo Pausar). O banco recusa de novo (P0001 clinica_em_producao).
+ * aba mostra o motivo da parada; reconectar nao pede ligar de novo).
+ * Desde 01/12/2026 (decisao do dono) a producao ("Atendendo os contatos")
+ * tambem e escolhida aqui, sem o checklist, com versao publicada e um
+ * numero ligado; o banco poe a clinica em producao e a devolve a teste na
+ * mesma transacao do modo (definir_liberacao_da_ia).
  */
 export async function definirEscolhaDaIaAction(
   entrada: unknown,
@@ -458,13 +464,9 @@ export async function definirEscolhaDaIaAction(
   const { escolha } = parsed.data;
   const supabase = await createClient();
 
-  // Com o assistente em producao, so o Painel geral muda o modo. A leitura
-  // que falha nao trava o desligar aqui: o banco recusa a clinica em
-  // producao do mesmo jeito.
+  // Desde 01/12/2026 (decisao do dono) o modo muda por aqui tambem com o
+  // assistente em producao; o banco devolve a clinica a teste.
   const lidos = await lerDados(supabase, guardaOk.clinicId);
-  if (lidos && escolhaAtual(lidos.liberacao) === "producao") {
-    return { ok: false, error: TEXTOS_DA_IA.emProducaoSoPeloPainel };
-  }
 
   if (escolha === "equipe") {
     const dados = lidos;
@@ -490,6 +492,17 @@ export async function definirEscolhaDaIaAction(
     }
     if (!temNumero || !temTelefone) {
       return { ok: false, error: TEXTOS_DA_IA.faltaParaAEquipe };
+    }
+  }
+  // 01/12/2026: "Atendendo os contatos" so com versao publicada e um numero
+  // ligado (o banco confere de novo, P0001 sem_versao_publicada e
+  // sem_numero_ligado). Sem o checklist da producao.
+  if (escolha === "producao") {
+    if (!lidos) {
+      return { ok: false, error: TEXTOS.naoLeu };
+    }
+    if (!lidos.situacao.versaoPublicada || lidos.numerosLigados.length === 0) {
+      return { ok: false, error: TEXTOS_DA_IA.faltaParaProducao };
     }
   }
 
@@ -573,11 +586,8 @@ export async function alternarNumeroDaIaAction(
   if (!dados) {
     return { ok: false, error: TEXTOS.naoLeu };
   }
-  // Na producao, cada numero ligado atende todos os contatos dele: so a
-  // equipe Conduzza liga (o banco recusa de novo).
-  if (escolhaAtual(dados.liberacao) === "producao" && !guardaOk.superAdmin) {
-    return { ok: false, error: TEXTOS_DA_IA.numeroEmProducaoSoPelaEquipe };
-  }
+  // Desde 01/12/2026 (decisao do dono) o administrador liga numero tambem
+  // com o assistente atendendo os contatos (o banco confere de novo).
   const linha = await garantirLinha(supabase, guardaOk, dados);
   if (linha !== "ok") {
     return falhou(guardaOk, "numero_linha", linha, TEXTOS.naoAlterou);

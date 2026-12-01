@@ -11,9 +11,9 @@ import { login } from "./helpers";
 // navegador como ela e:
 //   - a clinica do e2e NAO esta na lista da fase controlada do agente (a
 //     lista nao aceita clinica e_de_teste; tests/e2e/ia-whatsapp.spec.ts),
-//     entao a Tela 6 e o vazio de sempre: as duas habilidades, a nota do
-//     simulador, o aviso novo, o dialogo do "Ligar de novo" e o chip "Sem
-//     áudio, foto e documento" estao nos testes de unidade
+//     entao a Tela 6 e o vazio de sempre: as duas habilidades, o aviso
+//     novo, o dialogo do "Ligar de novo" e o chip "Sem áudio, foto e
+//     documento" estao nos testes de unidade
 //     (tests/unit/agente/telas-ag6b.test.tsx e telefone-aviso-novo.test.tsx);
 //   - ia_leitura_da_midia so aceita gravacao pela RPC gravar_leitura_da_midia
 //     (job em execucao com posse, ai_turno, conversa com a IA, habilidade

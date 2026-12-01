@@ -17,7 +17,7 @@ import { SecaoDeAtividades } from "@/components/atividades/secao-de-atividades";
 import { ChipDeOrigem } from "@/components/leads/chip-de-origem";
 import { DetalhesDoAnuncio } from "@/components/leads/detalhes-do-anuncio";
 import {
-  SeletorDeEtapa,
+  FaixaDeEtapas,
   useMudarEtapaDoLead,
 } from "@/components/leads/etapa-do-lead";
 import {
@@ -35,13 +35,7 @@ import { ListSkeleton } from "@/components/shared/loading-skeleton";
 import { DisabledWithHint } from "@/components/shared/permission-hint";
 import { StatusChip } from "@/components/shared/status-chip";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   CONSENT_STATUS,
   CONTACT_RECENCY,
@@ -80,15 +74,22 @@ import {
   type MensagemDoLead,
   type ReguaDaEtapa,
 } from "@/lib/queries/leads";
+import { cn } from "@/lib/utils";
 
-// Drawer da ficha rapida do lead (480px, docs/06 secao 5.4): resumo, dados de
-// origem e as ultimas 3 mensagens da conversa aberta. O detalhe vem da
+// Detalhe do lead: resumo, dados de origem e as ultimas 3 mensagens da
+// conversa aberta. Era uma gaveta de 480px (docs/06 secao 5.4); desde
+// 01/12/2026 (pedido do dono, no desenho do negocio do Bitrix24) e uma janela
+// larga (ate 1200px e 85% da altura, a tela inteira no celular): no
+// cabecalho a pessoa e as 4 acoes, logo abaixo a faixa das etapas, e o corpo
+// em duas colunas (Dados e Origem a esquerda; Atividades e Conversa a
+// direita, a conversa em bolhas: o paciente a esquerda, a clinica a
+// direita). O nome continua DrawerLead para quem chama. O detalhe vem da
 // abrirDetalheDoContatoAction, nao de uma consulta do navegador: a conversa e
 // dado de paciente, entao a leitura precisa deixar rastro de QUEM abriu a
 // ficha de QUEM (regra 3.1). O conteudo de mensagem aparece aqui e nunca em
 // log.
 //
-// Botoes do rodape (achados 99 e 100 da revisao):
+// Acoes do cabecalho, que eram o rodape (achados 99 e 100 da revisao):
 // - Abrir ficha: /pacientes/<id>, que funciona tambem para lead (a ficha nao
 //   filtra por tipo e grava a trilha de leitura). E o unico caminho para
 //   registrar a autorizacao ou corrigir o cadastro de quem nao tem conversa;
@@ -104,12 +105,12 @@ import {
 //   Agenda nao abre o modal do link para quem nao agenda (achados 6 e 22).
 //
 // Tipo (20/10/2026): a linha diz se o contato e lead ou paciente, e o lead
-// ganha "Marcar como paciente" ali mesmo (o rodape 2x2 nao ganha botao). A
+// ganha "Marcar como paciente" ali mesmo (as 4 acoes nao ganham botao). A
 // etapa nao muda; quem marca e quem edita leads, como as outras acoes.
 //
 // Secao Atividades (escopo de 02/10/2026), entre Dados e Conversa: ate 3
 // pendentes, "Nova atividade" e "Ver todas". As atividades vem no MESMO
-// detalhe da action (com trilha); o rodape 2x2 nao ganha botao.
+// detalhe da action (com trilha); as 4 acoes nao ganham botao.
 //
 // Secao Origem (origem real do anuncio, 04/10/2026; docs/02 "dados, origem,
 // conversa resumida"): Canal ("Tráfego pago, Meta (Instagram)"), Campanha,
@@ -128,17 +129,25 @@ import {
 // cartao, no tom da etiqueta cadastrada com o mesmo nome (sem ela, neutro).
 //
 // Etapa e etiquetas editaveis aqui (pedido do dono em 20/10/2026, "era pra
-// eu conseguir"): o chip da etapa no cabecalho e o mesmo seletor da linha da
-// lista, com as regras da barra em massa (etapa-do-lead.tsx); a linha
-// "Etiquetas do lead" ganha o X em cada chip (40px de alvo) e o "+" com o
-// painel de etiquetar daquele lead (etiquetar-um-lead.tsx). O "Marcar
-// perdido" do rodape abre o MESMO motivo da perda. Sem permissao, tudo
-// visivel e desabilitado com a dica.
+// eu conseguir"): a faixa das etapas (era o chip da etapa no cabecalho)
+// segue as regras do seletor da linha da lista e da barra em massa
+// (etapa-do-lead.tsx); a linha "Etiquetas do lead" ganha o X em cada chip
+// (40px de alvo) e o "+" com o painel de etiquetar daquele lead
+// (etiquetar-um-lead.tsx). O "Marcar perdido" abre o MESMO motivo da perda.
+// Sem permissao, tudo visivel e desabilitado com a dica.
 
 const SEM_OPCOES: readonly OpcaoDeEtiqueta[] = [];
 
 /** O X do chip sem permissao: aparece desabilitado e nunca dispara. */
 const NAO_REMOVE = () => undefined;
+
+/** A pele da bolha pelo autor: o lado, o rotulo e a pele dizem quem foi. */
+const PELE_DA_BOLHA: Record<MensagemDoLead["author"], string> = {
+  paciente: "border-border bg-card text-foreground",
+  ia: "border-(--bubble-ai-border) bg-bubble-ai text-bubble-ai-foreground",
+  usuario: "border-transparent bg-bubble-out text-bubble-out-foreground",
+  sistema: "border-border bg-surface-4 text-foreground",
+};
 
 const AUTOR_LABEL: Record<MensagemDoLead["author"], string> = {
   paciente: "Paciente",
@@ -350,340 +359,387 @@ export function DrawerLead({
     void queryClient.invalidateQueries({ queryKey: ["pacientes"] });
   };
 
+  // Acoes que ficam lado a lado: 2x2 no celular, em linha do sm para cima.
+  const larguraDaAcao = "w-full sm:w-auto";
+
   return (
-    <Sheet open={lead !== null} onOpenChange={(a) => (!a ? onFechar() : null)}>
-      <SheetContent className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]">
+    <Dialog open={lead !== null} onOpenChange={(a) => (!a ? onFechar() : null)}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex h-[85vh] flex-col gap-0 overflow-hidden p-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-w-[min(1200px,calc(100%-2rem))]"
+      >
         {lead ? (
           <>
-            <SheetHeader className="flex-row items-start gap-3">
-              <ContactAvatar
-                name={lead.name}
-                phone={lead.phone_e164}
-                size={44}
-              />
-              <div className="grid min-w-0 gap-1">
-                <SheetTitle className="truncate">
-                  {lead.name ?? formatarTelefone(lead.phone_e164)}
-                </SheetTitle>
-                {lead.name ? (
-                  <p className="cz-num text-[13px] text-text-secondary">
-                    {formatarTelefone(lead.phone_e164)}
-                  </p>
-                ) : null}
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <SeletorDeEtapa
-                    lead={lead}
-                    jornada={jornada}
-                    reguas={reguas}
-                    podeEditar={podeEditar}
-                    dica={dica}
-                    tamanho="md"
-                    aoEscolher={(destino, gatilho) =>
-                      etapa.escolher(lead, destino, gatilho)
-                    }
-                  />
-                  {origem ? <ChipDeOrigem rotulo={origem} size="md" /> : null}
-                  {recencia && lead.last_contact_at ? (
-                    <StatusChip
-                      definition={CONTACT_RECENCY[recencia]}
-                      label={tempoRelativo(lead.last_contact_at)}
-                    />
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-3 border-b border-border px-5 pt-[18px] pr-14 pb-3.5">
+              <div className="flex min-w-0 flex-1 basis-[280px] items-start gap-3">
+                <ContactAvatar
+                  name={lead.name}
+                  phone={lead.phone_e164}
+                  size={44}
+                />
+                <div className="grid min-w-0 gap-1">
+                  <DialogTitle className="truncate">
+                    {lead.name ?? formatarTelefone(lead.phone_e164)}
+                  </DialogTitle>
+                  {lead.name ? (
+                    <p className="text-[13px] text-text-secondary cz-num">
+                      {formatarTelefone(lead.phone_e164)}
+                    </p>
+                  ) : null}
+                  {origem || (recencia && lead.last_contact_at) ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      {origem ? (
+                        <ChipDeOrigem rotulo={origem} size="md" />
+                      ) : null}
+                      {recencia && lead.last_contact_at ? (
+                        <StatusChip
+                          definition={CONTACT_RECENCY[recencia]}
+                          label={tempoRelativo(lead.last_contact_at)}
+                        />
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               </div>
-            </SheetHeader>
 
-            <div className="cz-scroll min-h-0 flex-1 overflow-y-auto">
-              <section className="grid gap-2.5 border-b border-border px-5 py-4">
-                <h3 className="cz-eyebrow text-text-secondary">Dados</h3>
-                <Linha rotulo="Entrou em">
-                  <span className="cz-num">
-                    {dataLocal(lead.first_contact_at, timezone)}
-                  </span>
-                </Linha>
-                <Linha rotulo="Responsável">
-                  {lead.owner_user_id ? (
-                    (membros[lead.owner_user_id] ?? (
-                      <span className="text-text-secondary">
-                        Sem responsável
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-text-secondary">Sem responsável</span>
-                  )}
-                </Linha>
-                <Linha rotulo="Autorização">
-                  <Autorizacao autorizado={lead.consent_ativo} />
-                </Linha>
-                <Linha rotulo="Tipo">
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <span>{ehPaciente ? "Paciente" : "Lead"}</span>
-                    {ehPaciente ? null : (
-                      <BotaoMarcarComoPaciente
-                        contactId={lead.id}
-                        nome={lead.name ?? formatarTelefone(lead.phone_e164)}
-                        podeEditar={podeEditar}
-                        dica={dica}
-                        size="sm"
-                        aoMarcar={() => aoMarcarComoPaciente(lead.id)}
-                      />
-                    )}
-                  </span>
-                </Linha>
-                <Linha rotulo="Etiquetas do lead">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {etiquetasDoLead(lead.tags, tonsDeEtiqueta).map(
-                      (etiqueta) =>
-                        podeEditar ? (
-                          <ChipDeEtiqueta
-                            key={etiqueta.nome}
-                            nome={etiqueta.nome}
-                            tom={etiqueta.tom}
-                            aoRemover={() =>
-                              etiquetas.remover(lead, etiqueta.nome)
-                            }
-                          />
-                        ) : (
-                          <DisabledWithHint key={etiqueta.nome} hint={dica}>
-                            <ChipDeEtiqueta
-                              nome={etiqueta.nome}
-                              tom={etiqueta.tom}
-                              aoRemover={NAO_REMOVE}
-                              removerDesabilitado
-                            />
-                          </DisabledWithHint>
-                        ),
-                    )}
-                    {lead.tags.length === 0 ? (
-                      <span className="text-text-secondary">Nenhuma</span>
-                    ) : null}
-                    <BotaoEtiquetarLead
-                      lead={lead}
-                      podeEditar={podeEditar}
-                      dica={dica}
-                      opcoes={etiquetasDaClinica}
-                      leitura={leituraDasEtiquetas}
-                      aoTentarDeNovo={aoTentarDeNovoAsEtiquetas}
-                      aoAdicionar={(nome) => etiquetas.adicionar(lead, nome)}
-                      aoRemover={(nome) => etiquetas.remover(lead, nome)}
-                      tamanho="icon-sm"
-                    />
-                  </span>
-                </Linha>
-              </section>
-
-              <section className="grid gap-2.5 border-b border-border px-5 py-4">
-                <h3 className="cz-eyebrow text-text-secondary">Origem</h3>
-                <Linha rotulo="Canal">
-                  {textoOrigem ?? (
-                    <span className="text-text-secondary">Não informado</span>
-                  )}
-                </Linha>
-                {campanhaNasLinhas ? (
-                  <Linha rotulo="Campanha">
-                    <ValorDeAtribuicao valor={campanhaNasLinhas} />
-                  </Linha>
-                ) : null}
-                {metodo ? <Linha rotulo="Método">{metodo}</Linha> : null}
-                {deAnuncio ? (
-                  <DetalhesDoAnuncio
-                    key={lead.id}
-                    leitura={leituraDosDetalhes}
-                    campanha={campanhaDoBloco}
-                    conjunto={conjunto}
-                    tela="gaveta"
+              <div
+                role="group"
+                aria-label="Ações do lead"
+                className="grid grid-cols-2 gap-2 max-sm:w-full sm:ml-auto sm:flex sm:flex-wrap sm:justify-end"
+              >
+                <Button variant="outline" className={larguraDaAcao} asChild>
+                  <Link href={`/pacientes/${lead.id}`} prefetch={false}>
+                    <FileUser className="size-4" />
+                    Abrir ficha
+                  </Link>
+                </Button>
+                {conversaId ? (
+                  <Button variant="outline" className={larguraDaAcao} asChild>
+                    <Link
+                      href={`/atendimento?conversa=${conversaId}`}
+                      prefetch={false}
+                    >
+                      <MessageSquareText className="size-4" />
+                      Abrir conversa
+                    </Link>
+                  </Button>
+                ) : podeOferecerInicio ? (
+                  <BotaoIniciarConversa
+                    clinicId={clinicId}
+                    contato={{
+                      id: lead.id,
+                      nome: lead.name,
+                      telefone: lead.phone_e164,
+                    }}
+                    podeIniciar={podeIniciarConversa}
+                    dicaSemPermissao={dicaDoInicio}
+                    autorizado={lead.consent_ativo}
+                    className={larguraDaAcao}
                   />
-                ) : null}
-                {/* Com o detalhe inteiro em erro, o Tentar de novo da Conversa
-                    ja refaz a mesma leitura. */}
-                {(campanhaDoBloco?.tipo === "erro" ||
-                  (deAnuncio && leituraDosDetalhes.estado === "erro")) &&
-                !detalheQuery.isError ? (
-                  <div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={detalheQuery.isFetching}
-                      onClick={() => void detalheQuery.refetch()}
-                    >
-                      Tentar de novo
-                    </Button>
-                  </div>
-                ) : null}
-              </section>
-
-              <section className="grid gap-2.5 border-b border-border px-5 py-4">
-                <h3 className="cz-eyebrow text-text-secondary">Atividades</h3>
-                <SecaoDeAtividades
-                  contato={{
-                    id: lead.id,
-                    nome: lead.name,
-                    telefone: lead.phone_e164,
-                  }}
-                  clinicId={clinicId}
-                  timezone={timezone}
-                  estado={
-                    detalheQuery.isLoading
-                      ? "carregando"
-                      : detalheQuery.isError || !detalhe?.atividades
-                        ? "erro"
-                        : "pronto"
-                  }
-                  atividades={detalhe?.atividades ?? null}
-                  aoTentarDeNovo={() => void detalheQuery.refetch()}
-                  aoMudar={() => {
-                    void queryClient.invalidateQueries({
-                      queryKey: leadsKeys.detalhe(lead.id),
-                    });
-                    void queryClient.invalidateQueries({
-                      queryKey: atividadesKeys.todas,
-                    });
-                  }}
-                  nomes={membros}
-                  podeEditar={podeEditar}
-                  dica={dica}
-                />
-              </section>
-
-              <section className="grid gap-3 px-5 py-4">
-                <h3 className="cz-eyebrow text-text-secondary">Conversa</h3>
-                {detalheQuery.isLoading ? (
-                  <ListSkeleton rows={3} />
-                ) : detalheQuery.isError ? (
-                  <div className="grid justify-items-start gap-2">
-                    <p className="text-[13px] text-text-secondary">
-                      Não foi possível carregar a conversa.
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void detalheQuery.refetch()}
-                    >
-                      Tentar de novo
-                    </Button>
-                  </div>
-                ) : !conversaId || !detalhe ? (
-                  <p className="text-[13px] text-text-secondary">
-                    {semConversa}
-                  </p>
-                ) : detalhe.mensagens.length === 0 ? (
-                  <p className="text-[13px] text-text-secondary">
-                    A conversa aberta ainda não tem mensagens com o contato.
-                  </p>
                 ) : (
-                  <div className="grid gap-2">
-                    {detalhe.mensagens.map((mensagem) => (
-                      <div
-                        key={mensagem.id}
-                        className="grid gap-0.5 rounded-xl bg-surface-4 px-3 py-2"
-                      >
-                        <span className="flex flex-wrap items-center gap-1 text-[11px] font-semibold text-text-secondary">
-                          <AutorDaMensagemDoLead mensagem={mensagem} />
-                          <span>·</span>
-                          <span className="cz-num font-medium">
-                            {new Date(mensagem.created_at).toLocaleString(
-                              "pt-BR",
-                              {
-                                timeZone: timezone,
-                                day: "2-digit",
-                                month: "2-digit",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              },
-                            )}
-                          </span>
-                        </span>
-                        <span className="text-[13px] break-words text-foreground">
-                          {mensagem.body ?? `(${mensagem.content_type})`}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-
-            <SheetFooter className="grid grid-cols-2 gap-2 sm:grid">
-              <Button variant="outline" className="w-full" asChild>
-                <Link href={`/pacientes/${lead.id}`} prefetch={false}>
-                  <FileUser className="size-4" />
-                  Abrir ficha
-                </Link>
-              </Button>
-              {conversaId ? (
-                <Button variant="outline" className="w-full" asChild>
-                  <Link
-                    href={`/atendimento?conversa=${conversaId}`}
-                    prefetch={false}
+                  <DisabledWithHint
+                    hint={dicaSemConversa}
+                    className={larguraDaAcao}
                   >
-                    <MessageSquareText className="size-4" />
-                    Abrir conversa
-                  </Link>
-                </Button>
-              ) : podeOferecerInicio ? (
-                <BotaoIniciarConversa
-                  clinicId={clinicId}
-                  contato={{
-                    id: lead.id,
-                    nome: lead.name,
-                    telefone: lead.phone_e164,
-                  }}
-                  podeIniciar={podeIniciarConversa}
-                  dicaSemPermissao={dicaDoInicio}
-                  autorizado={lead.consent_ativo}
-                  className="w-full"
-                />
-              ) : (
-                <DisabledWithHint hint={dicaSemConversa} className="w-full">
-                  <Button variant="outline" className="w-full" disabled>
-                    <MessageSquareText className="size-4" />
-                    Abrir conversa
+                    <Button variant="outline" className="w-full" disabled>
+                      <MessageSquareText className="size-4" />
+                      Abrir conversa
+                    </Button>
+                  </DisabledWithHint>
+                )}
+                {podeAgendar ? (
+                  <Button variant="outline" className={larguraDaAcao} asChild>
+                    <Link href={`/agenda?agendar=${lead.id}`} prefetch={false}>
+                      <CalendarPlus className="size-4" />
+                      Agendar
+                    </Link>
                   </Button>
-                </DisabledWithHint>
-              )}
-              {podeAgendar ? (
-                <Button variant="outline" className="w-full" asChild>
-                  <Link href={`/agenda?agendar=${lead.id}`} prefetch={false}>
-                    <CalendarPlus className="size-4" />
-                    Agendar
-                  </Link>
-                </Button>
-              ) : (
-                <DisabledWithHint hint={dicaAgendar} className="w-full">
-                  <Button variant="outline" className="w-full" disabled>
-                    <CalendarPlus className="size-4" />
-                    Agendar
-                  </Button>
-                </DisabledWithHint>
-              )}
-              {podeEditar && !jaPerdido ? (
-                <Button
-                  variant="destructive"
-                  className="w-full"
-                  onClick={() => etapa.pedirMotivo(lead)}
-                >
-                  <UserRoundX className="size-4" />
-                  Marcar perdido
-                </Button>
-              ) : (
-                <DisabledWithHint
-                  hint={jaPerdido ? "Este lead já está em Perdido" : dica}
-                  className="w-full"
-                >
-                  <Button variant="destructive" className="w-full" disabled>
+                ) : (
+                  <DisabledWithHint
+                    hint={dicaAgendar}
+                    className={larguraDaAcao}
+                  >
+                    <Button variant="outline" className="w-full" disabled>
+                      <CalendarPlus className="size-4" />
+                      Agendar
+                    </Button>
+                  </DisabledWithHint>
+                )}
+                {podeEditar && !jaPerdido ? (
+                  <Button
+                    variant="destructive"
+                    className={larguraDaAcao}
+                    onClick={() => etapa.pedirMotivo(lead)}
+                  >
                     <UserRoundX className="size-4" />
                     Marcar perdido
                   </Button>
-                </DisabledWithHint>
-              )}
-            </SheetFooter>
+                ) : (
+                  <DisabledWithHint
+                    hint={jaPerdido ? "Este lead já está em Perdido" : dica}
+                    className={larguraDaAcao}
+                  >
+                    <Button variant="destructive" className="w-full" disabled>
+                      <UserRoundX className="size-4" />
+                      Marcar perdido
+                    </Button>
+                  </DisabledWithHint>
+                )}
+              </div>
+            </div>
+
+            {jornada.length > 0 ? (
+              <div className="border-b border-border px-5 py-3">
+                <FaixaDeEtapas
+                  etapaAtual={lead.funnel_stage}
+                  jornada={jornada}
+                  reguas={reguas}
+                  podeEditar={podeEditar}
+                  dica={dica}
+                  aoEscolher={(destino, gatilho) =>
+                    etapa.escolher(lead, destino, gatilho)
+                  }
+                />
+              </div>
+            ) : null}
+
+            {/* No celular as colunas empilham e o corpo inteiro rola; do lg
+                para cima cada coluna rola sozinha. */}
+            <div className="cz-scroll min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
+              <div className="cz-scroll lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-border">
+                <section className="grid gap-2.5 border-b border-border px-5 py-4">
+                  <h3 className="cz-eyebrow text-text-secondary">Dados</h3>
+                  <Linha rotulo="Entrou em">
+                    <span className="cz-num">
+                      {dataLocal(lead.first_contact_at, timezone)}
+                    </span>
+                  </Linha>
+                  <Linha rotulo="Responsável">
+                    {lead.owner_user_id ? (
+                      (membros[lead.owner_user_id] ?? (
+                        <span className="text-text-secondary">
+                          Sem responsável
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-text-secondary">
+                        Sem responsável
+                      </span>
+                    )}
+                  </Linha>
+                  <Linha rotulo="Autorização">
+                    <Autorizacao autorizado={lead.consent_ativo} />
+                  </Linha>
+                  <Linha rotulo="Tipo">
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <span>{ehPaciente ? "Paciente" : "Lead"}</span>
+                      {ehPaciente ? null : (
+                        <BotaoMarcarComoPaciente
+                          contactId={lead.id}
+                          nome={lead.name ?? formatarTelefone(lead.phone_e164)}
+                          podeEditar={podeEditar}
+                          dica={dica}
+                          size="sm"
+                          aoMarcar={() => aoMarcarComoPaciente(lead.id)}
+                        />
+                      )}
+                    </span>
+                  </Linha>
+                  <Linha rotulo="Etiquetas do lead">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {etiquetasDoLead(lead.tags, tonsDeEtiqueta).map(
+                        (etiqueta) =>
+                          podeEditar ? (
+                            <ChipDeEtiqueta
+                              key={etiqueta.nome}
+                              nome={etiqueta.nome}
+                              tom={etiqueta.tom}
+                              aoRemover={() =>
+                                etiquetas.remover(lead, etiqueta.nome)
+                              }
+                            />
+                          ) : (
+                            <DisabledWithHint key={etiqueta.nome} hint={dica}>
+                              <ChipDeEtiqueta
+                                nome={etiqueta.nome}
+                                tom={etiqueta.tom}
+                                aoRemover={NAO_REMOVE}
+                                removerDesabilitado
+                              />
+                            </DisabledWithHint>
+                          ),
+                      )}
+                      {lead.tags.length === 0 ? (
+                        <span className="text-text-secondary">Nenhuma</span>
+                      ) : null}
+                      <BotaoEtiquetarLead
+                        lead={lead}
+                        podeEditar={podeEditar}
+                        dica={dica}
+                        opcoes={etiquetasDaClinica}
+                        leitura={leituraDasEtiquetas}
+                        aoTentarDeNovo={aoTentarDeNovoAsEtiquetas}
+                        aoAdicionar={(nome) => etiquetas.adicionar(lead, nome)}
+                        aoRemover={(nome) => etiquetas.remover(lead, nome)}
+                        tamanho="icon-sm"
+                      />
+                    </span>
+                  </Linha>
+                </section>
+
+                <section className="grid gap-2.5 px-5 py-4">
+                  <h3 className="cz-eyebrow text-text-secondary">Origem</h3>
+                  <Linha rotulo="Canal">
+                    {textoOrigem ?? (
+                      <span className="text-text-secondary">Não informado</span>
+                    )}
+                  </Linha>
+                  {campanhaNasLinhas ? (
+                    <Linha rotulo="Campanha">
+                      <ValorDeAtribuicao valor={campanhaNasLinhas} />
+                    </Linha>
+                  ) : null}
+                  {metodo ? <Linha rotulo="Método">{metodo}</Linha> : null}
+                  {deAnuncio ? (
+                    <DetalhesDoAnuncio
+                      key={lead.id}
+                      leitura={leituraDosDetalhes}
+                      campanha={campanhaDoBloco}
+                      conjunto={conjunto}
+                      tela="gaveta"
+                    />
+                  ) : null}
+                  {/* Com o detalhe inteiro em erro, o Tentar de novo da Conversa
+                    ja refaz a mesma leitura. */}
+                  {(campanhaDoBloco?.tipo === "erro" ||
+                    (deAnuncio && leituraDosDetalhes.estado === "erro")) &&
+                  !detalheQuery.isError ? (
+                    <div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={detalheQuery.isFetching}
+                        onClick={() => void detalheQuery.refetch()}
+                      >
+                        Tentar de novo
+                      </Button>
+                    </div>
+                  ) : null}
+                </section>
+              </div>
+
+              <div className="cz-scroll border-t border-border lg:min-h-0 lg:overflow-y-auto lg:border-t-0">
+                <section className="grid gap-2.5 border-b border-border px-5 py-4">
+                  <h3 className="cz-eyebrow text-text-secondary">Atividades</h3>
+                  <SecaoDeAtividades
+                    contato={{
+                      id: lead.id,
+                      nome: lead.name,
+                      telefone: lead.phone_e164,
+                    }}
+                    clinicId={clinicId}
+                    timezone={timezone}
+                    estado={
+                      detalheQuery.isLoading
+                        ? "carregando"
+                        : detalheQuery.isError || !detalhe?.atividades
+                          ? "erro"
+                          : "pronto"
+                    }
+                    atividades={detalhe?.atividades ?? null}
+                    aoTentarDeNovo={() => void detalheQuery.refetch()}
+                    aoMudar={() => {
+                      void queryClient.invalidateQueries({
+                        queryKey: leadsKeys.detalhe(lead.id),
+                      });
+                      void queryClient.invalidateQueries({
+                        queryKey: atividadesKeys.todas,
+                      });
+                    }}
+                    nomes={membros}
+                    podeEditar={podeEditar}
+                    dica={dica}
+                  />
+                </section>
+
+                <section className="grid gap-3 px-5 py-4">
+                  <h3 className="cz-eyebrow text-text-secondary">Conversa</h3>
+                  {detalheQuery.isLoading ? (
+                    <ListSkeleton rows={3} />
+                  ) : detalheQuery.isError ? (
+                    <div className="grid justify-items-start gap-2">
+                      <p className="text-[13px] text-text-secondary">
+                        Não foi possível carregar a conversa.
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void detalheQuery.refetch()}
+                      >
+                        Tentar de novo
+                      </Button>
+                    </div>
+                  ) : !conversaId || !detalhe ? (
+                    <p className="text-[13px] text-text-secondary">
+                      {semConversa}
+                    </p>
+                  ) : detalhe.mensagens.length === 0 ? (
+                    <p className="text-[13px] text-text-secondary">
+                      A conversa aberta ainda não tem mensagens com o contato.
+                    </p>
+                  ) : (
+                    <ol className="grid gap-3">
+                      {detalhe.mensagens.map((mensagem) => {
+                        const doPaciente = mensagem.author === "paciente";
+                        return (
+                          <li
+                            key={mensagem.id}
+                            className={cn(
+                              "grid max-w-[85%] gap-1",
+                              doPaciente
+                                ? "justify-items-start justify-self-start"
+                                : "justify-items-end justify-self-end",
+                            )}
+                          >
+                            <span className="flex flex-wrap items-center gap-1 text-[11px] font-semibold text-text-secondary">
+                              <AutorDaMensagemDoLead mensagem={mensagem} />
+                              <span>·</span>
+                              <span className="font-medium cz-num">
+                                {new Date(mensagem.created_at).toLocaleString(
+                                  "pt-BR",
+                                  {
+                                    timeZone: timezone,
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  },
+                                )}
+                              </span>
+                            </span>
+                            <p
+                              className={cn(
+                                "rounded-bubble border px-3 py-2 text-[13.5px] leading-[1.5] break-words",
+                                PELE_DA_BOLHA[mensagem.author],
+                              )}
+                            >
+                              {mensagem.body ?? `(${mensagem.content_type})`}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </section>
+              </div>
+            </div>
           </>
         ) : null}
 
-        {/* O motivo da perda (Perdido no seletor e "Marcar perdido") e a
-            confirmacao da etapa com regua, dentro da gaveta. */}
+        {/* O motivo da perda (Perdido na faixa e "Marcar perdido") e a
+            confirmacao da etapa com regua, dentro da janela. */}
         {etapa.dialogos}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

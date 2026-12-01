@@ -1,14 +1,20 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useId, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import { atualizarPacienteAction } from "@/app/(app)/pacientes/actions";
-import { BlocoFicha } from "@/components/pacientes/comum";
-import { DisabledWithHint } from "@/components/shared/permission-hint";
+import {
+  AcaoProtegida,
+  BlocoFicha,
+  diaEmTexto,
+  SemDado,
+} from "@/components/pacientes/comum";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -27,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { formatarCpf } from "@/lib/domain/dados-informados";
 import { normalizarTelefone } from "@/lib/domain/importacao";
 import { formatarTelefone } from "@/lib/domain/telefone";
 import type { ContatoDaFicha } from "@/lib/queries/pacientes";
@@ -36,8 +43,43 @@ import type { ContatoDaFicha } from "@/lib/queries/pacientes";
 // mesmo da importacao); CPF guarda so digito. As observacoes sao recado de
 // recepcao, NAO prontuario: a spec corta prontuario de proposito, porque puxa
 // responsabilidade de guarda e certificacao.
+//
+// Leitura primeiro (pedido do dono em 01/12/2026): o cartao abre como rotulo
+// e valor numa grade de 4 colunas (2 e 1 quando o cartao estreita) e o
+// "Editar" do cabecalho troca o mesmo cartao pelo formulario, na mesma
+// grade, com "Salvar" e "Cancelar" no cabecalho. A leitura mostra o mesmo
+// que o formulario sempre mostrou (CPF e carteirinha inteiros).
 
 const PARTICULAR = "__particular__";
+
+// A grade acompanha a largura do CARTAO, nao da tela: na ficha ele divide a
+// linha com a coluna da direita.
+const GRADE =
+  "grid gap-4 @min-[480px]/cadastro:grid-cols-2 @min-[760px]/cadastro:grid-cols-4";
+
+function Dado({
+  rotulo,
+  children,
+}: {
+  rotulo: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid min-w-0 content-start gap-1">
+      <dt className="text-[13px] text-text-secondary">{rotulo}</dt>
+      <dd className="min-w-0 text-sm break-words whitespace-pre-line text-foreground">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+function ouNaoInformado(valor: string | null, numero = false) {
+  if (!valor) {
+    return <SemDado texto="Não informado" />;
+  }
+  return numero ? <span className="cz-num">{valor}</span> : valor;
+}
 
 const formSchema = z.object({
   name: z
@@ -102,6 +144,9 @@ export function DadosCadastrais({
   dica: string;
 }) {
   const router = useRouter();
+  const formId = useId();
+  const [editando, setEditando] = useState(false);
+  const [atualizando, startTransition] = useTransition();
   const form = useForm<ValoresDoFormulario>({
     resolver: zodResolver(formSchema),
     defaultValues: valoresIniciais(contato),
@@ -129,200 +174,237 @@ export function DadosCadastrais({
     toast.success("Cadastro atualizado");
     form.reset(valores);
     // A ficha e renderizada no servidor (a leitura de dado de paciente deixa
-    // rastro la). Depois de salvar, quem recarrega e o servidor.
-    router.refresh();
+    // rastro la). Depois de salvar, quem recarrega e o servidor; a leitura
+    // volta na mesma transicao, para nao piscar o dado antigo.
+    startTransition(() => {
+      setEditando(false);
+      router.refresh();
+    });
   };
 
-  const salvando = form.formState.isSubmitting;
+  const salvando = form.formState.isSubmitting || atualizando;
   const erroGeral = form.formState.errors.root?.message;
 
+  const acao = editando ? (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        disabled={salvando}
+        onClick={() => setEditando(false)}
+      >
+        Cancelar
+      </Button>
+      <Button type="submit" form={formId} disabled={salvando}>
+        {salvando ? "Salvando..." : "Salvar"}
+      </Button>
+    </div>
+  ) : (
+    <AcaoProtegida
+      podeEditar={podeEditar}
+      dica={dica}
+      onClick={() => {
+        // Sempre do dado atual: outro bloco pode ter recarregado a ficha.
+        form.reset(valoresIniciais(contato));
+        setEditando(true);
+      }}
+    >
+      <Pencil aria-hidden />
+      Editar
+    </AcaoProtegida>
+  );
+
   return (
-    <BlocoFicha titulo="Cadastro">
-      <Form {...form}>
-        <form
-          className="grid gap-4"
-          onSubmit={form.handleSubmit((valores) => void salvar(valores))}
-        >
-          <FormField
-            control={form.control}
-            name="name"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Nome</FormLabel>
-                <FormControl>
-                  <Input
-                    {...field}
-                    className="h-10"
-                    maxLength={120}
-                    disabled={!podeEditar}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="telefone"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Telefone</FormLabel>
-                <FormControl>
-                  <Input
-                    {...field}
-                    className="h-10 cz-num"
-                    inputMode="tel"
-                    placeholder="(85) 99999-0000"
-                    disabled={!podeEditar}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="email"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>E-mail</FormLabel>
-                <FormControl>
-                  <Input
-                    {...field}
-                    type="email"
-                    className="h-10"
-                    maxLength={160}
-                    disabled={!podeEditar}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
-              control={form.control}
-              name="cpf"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>CPF</FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      className="h-10 cz-num"
-                      inputMode="numeric"
-                      placeholder="000.000.000-00"
-                      maxLength={14}
-                      disabled={!podeEditar}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
+    <BlocoFicha titulo="Cadastro" acao={acao}>
+      <div className="@container/cadastro">
+        {editando ? (
+          <Form {...form}>
+            <form
+              id={formId}
+              className="grid gap-4"
+              onSubmit={form.handleSubmit((valores) => void salvar(valores))}
+            >
+              <div className={GRADE}>
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nome</FormLabel>
+                      <FormControl>
+                        <Input {...field} className="h-10" maxLength={120} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="telefone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Telefone</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          className="h-10 cz-num"
+                          inputMode="tel"
+                          placeholder="(85) 99999-0000"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>E-mail</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          type="email"
+                          className="h-10"
+                          maxLength={160}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="cpf"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>CPF</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          className="h-10 cz-num"
+                          inputMode="numeric"
+                          placeholder="000.000.000-00"
+                          maxLength={14}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="birth_date"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Data de nascimento</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="date" className="h-10 cz-num" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="insurance_id"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Convênio</FormLabel>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                      >
+                        <FormControl>
+                          <SelectTrigger className="h-10 w-full">
+                            <SelectValue placeholder="Particular" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value={PARTICULAR}>Particular</SelectItem>
+                          {convenios.map((convenio) => (
+                            <SelectItem key={convenio.id} value={convenio.id}>
+                              {convenio.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="insurance_card"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Carteirinha</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          className="h-10 cz-num"
+                          maxLength={60}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="notes"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Observações</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          rows={3}
+                          maxLength={2000}
+                          placeholder="Ex.: prefere horário à tarde"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+              {erroGeral ? (
+                <p role="alert" className="text-[13px] text-alert-text">
+                  {erroGeral}
+                </p>
+              ) : null}
+            </form>
+          </Form>
+        ) : (
+          <dl className={GRADE}>
+            <Dado rotulo="Nome">{ouNaoInformado(contato.name)}</Dado>
+            <Dado rotulo="Telefone">
+              <span className="cz-num">
+                {formatarTelefone(contato.phone_e164)}
+              </span>
+            </Dado>
+            <Dado rotulo="E-mail">{ouNaoInformado(contato.email)}</Dado>
+            <Dado rotulo="CPF">
+              {ouNaoInformado(contato.cpf && formatarCpf(contato.cpf), true)}
+            </Dado>
+            <Dado rotulo="Data de nascimento">
+              {ouNaoInformado(
+                contato.birth_date && diaEmTexto(contato.birth_date),
+                true,
               )}
-            />
-            <FormField
-              control={form.control}
-              name="birth_date"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Data de nascimento</FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      type="date"
-                      className="h-10 cz-num"
-                      disabled={!podeEditar}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
-          <FormField
-            control={form.control}
-            name="insurance_id"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Convênio</FormLabel>
-                <Select
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  disabled={!podeEditar}
-                >
-                  <FormControl>
-                    <SelectTrigger className="h-10 w-full">
-                      <SelectValue placeholder="Particular" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value={PARTICULAR}>Particular</SelectItem>
-                    {convenios.map((convenio) => (
-                      <SelectItem key={convenio.id} value={convenio.id}>
-                        {convenio.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="insurance_card"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Carteirinha</FormLabel>
-                <FormControl>
-                  <Input
-                    {...field}
-                    className="h-10 cz-num"
-                    maxLength={60}
-                    disabled={!podeEditar}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="notes"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Observações</FormLabel>
-                <FormControl>
-                  <Textarea
-                    {...field}
-                    rows={3}
-                    maxLength={2000}
-                    placeholder="Ex.: prefere horário à tarde"
-                    disabled={!podeEditar}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          {erroGeral ? (
-            <p role="alert" className="text-[13px] text-alert-text">
-              {erroGeral}
-            </p>
-          ) : null}
-          {podeEditar ? (
-            <Button type="submit" className="h-10 w-fit" disabled={salvando}>
-              {salvando ? "Salvando..." : "Salvar cadastro"}
-            </Button>
-          ) : (
-            <DisabledWithHint hint={dica}>
-              <Button type="button" className="h-10 w-fit" disabled>
-                Salvar cadastro
-              </Button>
-            </DisabledWithHint>
-          )}
-        </form>
-      </Form>
+            </Dado>
+            <Dado rotulo="Convênio">
+              {contato.insurance?.name ?? "Particular"}
+            </Dado>
+            <Dado rotulo="Carteirinha">
+              {ouNaoInformado(contato.insurance_card, true)}
+            </Dado>
+            <Dado rotulo="Observações">{ouNaoInformado(contato.notes)}</Dado>
+          </dl>
+        )}
+      </div>
     </BlocoFicha>
   );
 }

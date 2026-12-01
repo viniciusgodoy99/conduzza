@@ -1,10 +1,7 @@
-import { readFileSync } from "node:fs";
-
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FalaDoSimulador } from "@/components/agente/tipos";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { SessionContext } from "@/lib/auth/active-clinic";
 import {
@@ -12,16 +9,9 @@ import {
   HABILIDADES_DO_AGENTE,
   habilidadesEfetivas,
   prazosPadrao,
-  problemaNoTextoDoAgente,
   type AgendaDoAgente,
 } from "@/lib/domain/agente/config";
-import { gatilhosDosTextos } from "@/lib/domain/conformidade/gatilhos-de-entrada";
 import type { Role } from "@/lib/domain/permissions";
-import {
-  CABECALHO_DO_PREPARO,
-  mensagemDoPreparo,
-  RODAPE_DO_PREPARO,
-} from "@/lib/domain/preparo";
 
 import {
   CLINICA,
@@ -41,10 +31,8 @@ import {
 // sempre); a revisao curta (a sobra da CURTA-5): o texto aprovado que as
 // regras de hoje recusam nao conta, e a dica diz que ele nao sai e aparece
 // como "Aprovada, sem envio" em Cadastros; a pagina lendo o preparo pela
-// sessao para todo papel, com as regras conferidas no servidor; o cenario
-// "Paciente pedindo o preparo" antes da lista de espera; e a fala do
-// simulador com a mensagem montada pelo sistema e a marca, que nao encerra a
-// conversa. Tudo renderizado no servidor; banco, sessao e motor sao falsos:
+// sessao para todo papel, com as regras conferidas no servidor. Tudo
+// renderizado no servidor; banco, sessao e motor sao falsos:
 // nada aqui chama acao, rede ou a OpenAI.
 
 vi.mock("server-only", () => ({}));
@@ -67,7 +55,6 @@ const banco = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   fetchConfigDoAgente: vi.fn(),
   fetchVersoesDoAgente: vi.fn(),
-  motivoParaNaoSimular: vi.fn(),
   carregarConfigDoRascunho: vi.fn(),
   carregarCatalogoDoAgente: vi.fn(),
   carregarExtrasDoPainel: vi.fn(),
@@ -80,13 +67,6 @@ vi.mock("@/lib/supabase/admin", () => ({
 vi.mock("@/lib/queries/agente", () => ({
   fetchConfigDoAgente: banco.fetchConfigDoAgente,
   fetchVersoesDoAgente: banco.fetchVersoesDoAgente,
-}));
-vi.mock("@/lib/agente/simulador", () => ({
-  motivoParaNaoSimular: banco.motivoParaNaoSimular,
-  TEXTOS_DO_SIMULADOR: {
-    naoConferiu:
-      "Não foi possível conferir se a IA pode responder. Tente de novo.",
-  },
 }));
 vi.mock("@/lib/agente/contexto", () => ({
   carregarConfigDoRascunho: banco.carregarConfigDoRascunho,
@@ -114,18 +94,13 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 
 const { AbaHabilidades, notaDaFaseDeTeste } =
   await import("@/components/agente/aba-habilidades");
 const { PainelDoAgente } = await import("@/components/agente/painel-do-agente");
-const { conversaEncerrada, Fala, mensagensParaOServidor, Trilha } =
-  await import("@/components/agente/simulador");
 const {
-  CENARIOS_DO_SIMULADOR,
-  ehCenario,
   HABILIDADE_ENVIAR_PREPARO,
   notaDoPreparoSemTextoAprovado,
   TEXTOS_DO_AGENTE,
@@ -152,7 +127,6 @@ const DO_DESENHO = {
     "Quando o paciente pede, manda a orientação de preparo do procedimento exatamente como o responsável técnico aprovou no Cadastro. Dúvida sobre o preparo passa para a equipe.",
   semTextoAprovado:
     "Nenhum procedimento tem orientação aprovada pelo responsável técnico. Com a chave ligada, o pedido de preparo passa para a equipe.",
-  marca: "Enviado pelo sistema: texto aprovado pelo responsável técnico",
 } as const;
 
 /**
@@ -172,19 +146,6 @@ const ESTADOS_COM_A_DICA = [
 /** A nota da fase de teste que a frente T propos (pendente do dono). */
 const NOTA_DA_FASE_DE_TESTE =
   "Nesta fase de teste, quem já é paciente só recebe a orientação pelo telefone da equipe cadastrado pela equipe Conduzza. A mensagem sai com o nome e o registro do responsável técnico.";
-
-/** Mensagem de exemplo, montada como o banco monta (lib/domain/preparo). */
-const MENSAGEM = mensagemDoPreparo({
-  procedimento: "Limpeza de pele",
-  rt: { nome: "Dra. Ana Souza", conselho: "CRM", uf: "CE", numero: "12345" },
-  texto: "Venha com roupa confortável.\nChegue 15 minutos antes.",
-});
-
-const PASSO_DO_PREPARO = {
-  tipo: "cadastro" as const,
-  texto:
-    "Pediu a orientação de preparo de Limpeza de pele: enviada a versão 3 (código A1B2 C3D4), aprovada por Dra. Ana Souza em 27/10/2026.",
-};
 
 function texto(html: string): string {
   return html
@@ -244,24 +205,6 @@ function painel(
   );
 }
 
-function fala(campos: Partial<FalaDoSimulador> = {}): string {
-  return renderToStaticMarkup(
-    <Fala
-      fala={{
-        id: "f1",
-        autor: "assistente",
-        texto: MENSAGEM,
-        tipo: "preparo",
-        trilha: [PASSO_DO_PREPARO],
-        rascunhoBloqueado: null,
-        assinatura: "v1.2.abc",
-        ...campos,
-      }}
-      nomeDoAssistente="Ana"
-    />,
-  );
-}
-
 // ---------------------------------------------------------------------------
 // A pagina (o molde de tests/unit/agente/tela-guarda.test.tsx)
 // ---------------------------------------------------------------------------
@@ -318,7 +261,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   banco.createClient.mockResolvedValue(CLIENTE_DA_SESSAO);
   banco.createAdminClient.mockReturnValue(adminComALista());
-  banco.motivoParaNaoSimular.mockResolvedValue(null);
   banco.carregarExtrasDoPainel.mockResolvedValue({
     instrucoesMudaram: false,
     versoesComInstrucoesMudadas: [],
@@ -425,165 +367,6 @@ describe("a dica de quando nenhum procedimento tem orientação aprovada", () =>
   });
 });
 
-describe("o cenário do simulador", () => {
-  const cenario = CENARIOS_DO_SIMULADOR.find((c) => c.chave === "preparo");
-
-  it("Paciente pedindo o preparo: depois do sinal de emergência e antes da lista de espera, que continua a última", () => {
-    expect(cenario).toEqual({
-      chave: "preparo",
-      rotulo: "Paciente pedindo o preparo",
-      mensagem: "Oi! Qual é o preparo do meu procedimento?",
-    });
-    expect(ehCenario("preparo")).toBe(true);
-    const chaves = CENARIOS_DO_SIMULADOR.map((c) => c.chave);
-    expect(chaves.at(-1)).toBe("lista_de_espera");
-    expect(chaves.at(-2)).toBe("preparo");
-    expect(chaves.indexOf("preparo")).toBe(chaves.indexOf("urgencia") + 1);
-  });
-
-  // O portao compila os padroes na primeira chamada: com a maquina
-  // ocupada, passa dos 5 s padrao.
-  it(
-    "sem dado pessoal, e sem palavra que o portão de entrada passa direto para a equipe",
-    { timeout: 30_000 },
-    () => {
-      const mensagem = cenario?.mensagem ?? "";
-      expect(problemaNoTextoDoAgente(mensagem, "pergunta") ?? "").not.toMatch(
-        /telefone|CEP|e-mail|CPF|número longo/,
-      );
-      expect(mensagem).not.toMatch(/\d{4,}|@/);
-      // O portao deterministico deixa passar (o classificador decide, com a
-      // variante da habilidade).
-      expect(gatilhosDosTextos([mensagem])).toEqual([]);
-      // Anti falso positivo: com "exame", o portao passa para a equipe antes
-      // do classificador (contrato da AG7, secao 0, item 10).
-      expect(
-        gatilhosDosTextos(["Oi! Qual é o preparo do meu exame?"]),
-      ).toContain("assunto_clinico");
-    },
-  );
-
-  it("a ação aceita o mesmo cenário (o enum CENARIOS de actions.ts)", () => {
-    expect(readFileSync("app/(app)/agente/actions.ts", "utf8")).toMatch(
-      /\n\s*"preparo",\n/,
-    );
-  });
-});
-
-describe("a fala do preparo no simulador", () => {
-  it("a mensagem montada pelo sistema na bolha da IA, inteira e com as quebras de linha", () => {
-    expect(MENSAGEM.startsWith(CABECALHO_DO_PREPARO)).toBe(true);
-    expect(MENSAGEM.endsWith(RODAPE_DO_PREPARO)).toBe(true);
-    const html = fala();
-    expect(html).toContain("justify-items-end");
-    expect(html).toContain("bg-bubble-ai");
-    // Palavra por palavra, com as quebras (a bolha preserva o branco).
-    expect(html).toContain(
-      `<p class="break-words whitespace-pre-wrap">${MENSAGEM}</p>`,
-    );
-    const visivel = texto(html);
-    expect(visivel).toContain("Ana");
-    expect(visivel).toContain(" IA ");
-    // Nao e a frase fixa: sem o aviso da passagem nem o do bloqueio.
-    expect(html).not.toContain("lucide-shield-ban");
-    expect(html).not.toContain("data-tom=");
-    expect(visivel).not.toContain(TEXTOS_DO_AGENTE.fraseFixaTexto);
-  });
-
-  it("a marca, em texto e sem ícone, entre a bolha e o Por que a IA respondeu isso", () => {
-    expect(TEXTOS_DO_PREPARO.marcaDoSimulador).toBe(DO_DESENHO.marca);
-    const html = fala();
-    // O paragrafo inteiro, so com o texto: nem icone, nem chip, nem cor
-    // propria (e marca, nao status).
-    const marca = `<p data-marca-do-preparo="true" class="px-1 text-right text-xs text-text-secondary">${DO_DESENHO.marca}</p>`;
-    expect(html).toContain(marca);
-    const bolha = html.indexOf(MENSAGEM);
-    const ondeEstaAMarca = html.indexOf(marca);
-    const porQue = html.indexOf(TEXTOS_DO_AGENTE.porQue);
-    expect(bolha).toBeGreaterThan(-1);
-    expect(ondeEstaAMarca).toBeGreaterThan(bolha);
-    expect(porQue).toBeGreaterThan(ondeEstaAMarca);
-  });
-
-  it("só a fala do preparo leva a marca", () => {
-    expect(fala({ tipo: "resposta", texto: "Temos sim." })).not.toContain(
-      DO_DESENHO.marca,
-    );
-    expect(
-      fala({
-        tipo: "frase_fixa",
-        texto: "Vou passar para a equipe.",
-        trilha: [{ tipo: "equipe", texto: "Passou para a equipe" }],
-      }),
-    ).not.toContain(DO_DESENHO.marca);
-    expect(
-      renderToStaticMarkup(
-        <Fala
-          fala={{ id: "p1", autor: "paciente", texto: "Qual o preparo?" }}
-          nomeDoAssistente="Ana"
-        />,
-      ),
-    ).not.toContain(DO_DESENHO.marca);
-  });
-
-  it("não encerra a conversa: só a frase fixa encerra", () => {
-    const doPaciente: FalaDoSimulador = {
-      id: "1",
-      autor: "paciente",
-      texto: "Qual é o preparo?",
-    };
-    const doPreparo: FalaDoSimulador = {
-      id: "2",
-      autor: "assistente",
-      texto: MENSAGEM,
-      tipo: "preparo",
-      trilha: [PASSO_DO_PREPARO],
-    };
-    expect(conversaEncerrada([])).toBe(false);
-    expect(conversaEncerrada([doPaciente, doPreparo])).toBe(false);
-    expect(
-      conversaEncerrada([
-        doPaciente,
-        { ...doPreparo, id: "3", tipo: "resposta", texto: "Temos sim." },
-      ]),
-    ).toBe(false);
-    expect(
-      conversaEncerrada([
-        doPaciente,
-        doPreparo,
-        { ...doPreparo, id: "4", tipo: "frase_fixa", texto: "Vou passar." },
-      ]),
-    ).toBe(true);
-  });
-
-  it("volta ao servidor como as outras falas do assistente: o texto e a assinatura, nada mais", () => {
-    const falas: FalaDoSimulador[] = [
-      { id: "1", autor: "paciente", texto: "Qual é o preparo?" },
-      {
-        id: "2",
-        autor: "assistente",
-        texto: MENSAGEM,
-        tipo: "preparo",
-        trilha: [PASSO_DO_PREPARO],
-        rascunhoBloqueado: null,
-        assinatura: "v1.2.abc",
-      },
-      { id: "3", autor: "paciente", texto: "Obrigada!" },
-    ];
-    expect(mensagensParaOServidor(falas)[1]).toEqual({
-      autor: "assistente",
-      texto: MENSAGEM,
-      assinatura: "v1.2.abc",
-    });
-  });
-
-  it("o passo da trilha é o de cadastro, neutro (nenhum tipo de passo novo)", () => {
-    const html = renderToStaticMarkup(<Trilha trilha={[PASSO_DO_PREPARO]} />);
-    expect(html).toMatch(/lucide-folder-cog[^"]*text-text-secondary/);
-    expect(texto(html)).toContain(PASSO_DO_PREPARO.texto);
-  });
-});
-
 // A pagina inteira (o painel e as abas): com a maquina ocupada, passa dos
 // 5 s padrao.
 describe(
@@ -640,18 +423,10 @@ describe("cópia da AG7 na Tela 6", () => {
       ["preparoNaFaseDeTeste", TEXTOS_DO_AGENTE.preparoNaFaseDeTeste],
       ["semTextoAprovado", TEXTOS_DO_PREPARO.semTextoAprovado],
       ["aprovadaSemEnvio", TEXTOS_DO_PREPARO.aprovadaSemEnvio],
-      ["marcaDoSimulador", TEXTOS_DO_PREPARO.marcaDoSimulador],
-      ["fala", texto(fala())],
       ...ESTADOS_COM_A_DICA.map(([estado]): [string, string] => [
         `habilidades ${estado}`,
         texto(habilidades({ preparoDaHabilidade: estado })),
       ]),
-      ...CENARIOS_DO_SIMULADOR.filter((c) => c.chave === "preparo").flatMap(
-        (c): [string, string][] => [
-          [`${c.chave}.rotulo`, c.rotulo],
-          [`${c.chave}.mensagem`, c.mensagem],
-        ],
-      ),
     ];
     for (const [chave, amostra] of amostras) {
       expect(amostra, chave).not.toMatch(/[—–]/);

@@ -34,6 +34,7 @@ import {
   dicasDaIa,
   ESCOLHAS_DA_IA,
   escolhaAtual,
+  escolhaNoSeletor,
   estadoDaIa,
   estadoDoNumero,
   estadoDoTelefone,
@@ -70,8 +71,8 @@ import {
   whatsappLigado,
   type AcaoDaIa,
   type EscolhaDaAba,
-  type EscolhaDaIa,
   type EstadoDaIa,
+  type OpcaoDoSeletor,
 } from "@/components/agente/whatsapp/agente-de-ia";
 import { TEXTOS_DO_PAINEL } from "@/components/painel-geral/painel-geral";
 import { Aviso } from "@/components/shared/aviso";
@@ -121,9 +122,9 @@ import type { DadosDaIa, TelefoneDaIa } from "@/lib/queries/ia-liberacao";
 // O que se muda aqui vale na hora, sem publicar: a linha do topo diz isso,
 // e o rodape de publicar nao conta esta aba.
 //
-// - "Assistente de IA nesta clinica": o estado em 3 camadas (Desligado, So
-//   simulador, Conversando com a equipe, Atendendo os contatos, "Ligado, mas
-//   parado" com os motivos, ou "Não deu para conferir agora" quando uma
+// - "Assistente de IA nesta clinica": o estado em 3 camadas (Desligado,
+//   Conversando com a equipe, Atendendo os contatos, "Ligado, mas parado"
+//   com os motivos, ou "Não deu para conferir agora" quando uma
 //   leitura falhou e nenhum motivo e conhecido; achado T3), o seletor do
 //   modo, a pausa e a retomada pela clinica (onda 2, P11c) e a linha do
 //   limite de gasto (so leitura; P8). Ligar e retomar pedem confirmacao;
@@ -401,6 +402,10 @@ function AbaWhatsappCarregada({
     superAdmin,
     faltasParaAEquipe: faltas,
     emProducao,
+    // 01/12/2026: o minimo para atender os contatos (o banco confere de novo).
+    faltaParaProducao:
+      !dados.situacao.versaoPublicada ||
+      numerosLigados(dados, numeros).length === 0,
   });
   const avisosDoLigar = avisosAoLigar({
     ambienteLigado,
@@ -408,21 +413,16 @@ function AbaWhatsappCarregada({
     versaoPublicada: dados.situacao.versaoPublicada,
     motorParado: motorDaIaParadoNaAba(dados),
     temTelefoneInvalido: temTelefoneQueNaoAciona(dados),
-    modo: confirmando ?? "equipe",
     superAdmin,
   });
   const pausada = dados.liberacao?.pausadaPelaClinica ?? false;
   const forcados = telefonesForcados ? new Set(telefonesForcados) : null;
 
-  const trocarEscolha = (nova: EscolhaDaIa) => {
-    // A producao nunca muda por aqui (so o Painel geral): a opcao fica
-    // desabilitada, e o clique na escolhida nao faz nada.
-    if (
-      nova === escolha ||
-      nova === "producao" ||
-      pendente ||
-      dicas.modo !== null
-    ) {
+  const noSeletor = escolhaNoSeletor(escolha);
+  const trocarEscolha = (nova: OpcaoDoSeletor) => {
+    // Desde 01/12/2026 (decisao do dono) a producao tambem liga por aqui,
+    // com confirmacao; o clique na escolhida nao faz nada.
+    if (nova === noSeletor || pendente || dicas.modo !== null) {
       return;
     }
     if (nova === "desligado") {
@@ -444,9 +444,9 @@ function AbaWhatsappCarregada({
     executar(
       "escolha",
       () => definirEscolhaDaIaAction({ escolha: nova }),
-      nova === "equipe"
-        ? "Assistente ligado para conversar com a equipe."
-        : "Assistente ligado só no simulador.",
+      nova === "producao"
+        ? "Assistente atendendo os contatos."
+        : "Assistente ligado para conversar com a equipe.",
       { sempre: () => setConfirmando(null) },
     );
   };
@@ -459,19 +459,17 @@ function AbaWhatsappCarregada({
     );
 
   // O segmentado: sem permissao, tudo preso (e a dica no grupo inteiro);
-  // "Conversar com a equipe" preso para quem nao e a equipe Conduzza (nesta
-  // fase), sem numero ou sem telefone, salvo se ja e a escolha gravada (a
-  // opcao ligada nao some debaixo de quem a ve; desligar segue livre).
-  // "Atendendo os contatos" so o Painel geral liga. Com o assistente em
-  // producao (revisao da onda 2), o seletor inteiro fica preso, com a dica:
-  // so o Painel geral muda o modo, e a clinica para pelo Pausar.
+  // "Conversar com a equipe" preso sem numero ou sem telefone, e "Atendendo
+  // os contatos" sem versao publicada ou sem numero (01/12/2026), salvo se
+  // ja e a escolha gravada (a opcao ligada nao some debaixo de quem a ve;
+  // desligar segue livre).
   const seletor = (
-    <SegmentedControl<EscolhaDaIa>
+    <SegmentedControl<OpcaoDoSeletor>
       ariaLabel="Como o assistente funciona nesta clínica"
       // No celular as opcoes nao cabem na largura do cartao: o trilho rola
       // por dentro, sem rolagem lateral da pagina.
       className="max-w-full overflow-x-auto"
-      value={escolha}
+      value={noSeletor}
       onChange={trocarEscolha}
       options={ESCOLHAS_DA_IA.map((valor) => ({
         value: valor,
@@ -483,7 +481,9 @@ function AbaWhatsappCarregada({
           (valor === "equipe" &&
             escolha !== "equipe" &&
             dicas.equipe !== null) ||
-          (valor === "producao" && escolha !== "producao"),
+          (valor === "producao" &&
+            escolha !== "producao" &&
+            dicas.producao !== null),
       }))}
     />
   );
@@ -573,15 +573,14 @@ function AbaWhatsappCarregada({
           {podeEditar && escolha !== "equipe" && dicas.equipe ? (
             <p className="text-[13px] text-text-secondary">{dicas.equipe}</p>
           ) : null}
-          {dicas.producao ? (
+          {podeEditar && escolha !== "producao" && dicas.producao ? (
             <p className="text-[13px] text-text-secondary">{dicas.producao}</p>
           ) : null}
 
           {/* Pausar e retomar (onda 2, P11c): pausar so com o WhatsApp
               ligado; retomar sempre que a pausa estiver gravada, em
-              qualquer modo (revisao da onda 2: a pausa tambem trava o
-              simulador). A pausa e o lado seguro e sai na hora; retomar
-              pede confirmacao. */}
+              qualquer modo (revisao da onda 2). A pausa e o lado seguro e
+              sai na hora; retomar pede confirmacao. */}
           {whatsappLigado(escolha) || pausada ? (
             <div className="flex min-h-10 flex-wrap items-center gap-1">
               {comDica(botaoDaPausa, dicas.pausa)}
@@ -679,22 +678,33 @@ function AbaWhatsappCarregada({
       >
         <DialogContent className="sm:max-w-[480px]">
           <DialogHeader>
-            <DialogTitle>
-              {confirmando === "equipe"
-                ? "Ligar o assistente para conversar com a equipe?"
-                : "Ligar o assistente só no simulador?"}
-            </DialogTitle>
-            <DialogDescription>
-              {confirmando === "equipe"
-                ? `O assistente passa a responder pelo WhatsApp${
+            {confirmando === "producao" ? (
+              <>
+                <DialogTitle>
+                  Atender os contatos pelo assistente?
+                </DialogTitle>
+                <DialogDescription>
+                  {`O assistente passa a responder pelo WhatsApp${
+                    numerosNoDialogo ? ` ${numerosNoDialogo}` : ""
+                  } a quem escrever, no público escolhido em Regras e limites. Para parar, use Pausar o assistente ou volte para Conversar com a equipe.`}
+                </DialogDescription>
+              </>
+            ) : (
+              <>
+                <DialogTitle>
+                  Ligar o assistente para conversar com a equipe?
+                </DialogTitle>
+                <DialogDescription>
+                  {`O assistente passa a responder pelo WhatsApp${
                     numerosNoDialogo ? ` ${numerosNoDialogo}` : ""
                   }, só para ${
                     telefonesLigados === 1
                       ? "o telefone da equipe ligado"
                       : `os ${telefonesLigados} telefones da equipe ligados`
-                  }. Os pacientes continuam sendo atendidos pela equipe.`
-                : "O assistente responde só no simulador, dentro do sistema. Ninguém recebe mensagem dele pelo WhatsApp."}
-            </DialogDescription>
+                  }. Os pacientes continuam sendo atendidos pela equipe.`}
+                </DialogDescription>
+              </>
+            )}
           </DialogHeader>
           {avisosDoLigar.length > 0 ? (
             <Aviso

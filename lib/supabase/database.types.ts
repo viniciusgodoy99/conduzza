@@ -49,6 +49,8 @@ export type Database = {
           conhecimento: Json
           created_at: string
           escalation_rules: Json
+          esforco: string | null
+          exige_carteirinha: boolean
           exige_cpf: boolean
           exige_nascimento: boolean
           exige_nome_completo: boolean
@@ -57,8 +59,11 @@ export type Database = {
           greeting: string | null
           id: string
           instrucoes: string | null
+          modelo: string | null
           operating_hours: Json | null
           operating_mode: string
+          prompt: string | null
+          prompt_padrao_versao: string | null
           publico_atendido: string | null
           published_at: string | null
           published_by: string | null
@@ -80,6 +85,8 @@ export type Database = {
           conhecimento?: Json
           created_at?: string
           escalation_rules?: Json
+          esforco?: string | null
+          exige_carteirinha?: boolean
           exige_cpf?: boolean
           exige_nascimento?: boolean
           exige_nome_completo?: boolean
@@ -88,8 +95,11 @@ export type Database = {
           greeting?: string | null
           id?: string
           instrucoes?: string | null
+          modelo?: string | null
           operating_hours?: Json | null
           operating_mode?: string
+          prompt?: string | null
+          prompt_padrao_versao?: string | null
           publico_atendido?: string | null
           published_at?: string | null
           published_by?: string | null
@@ -111,6 +121,8 @@ export type Database = {
           conhecimento?: Json
           created_at?: string
           escalation_rules?: Json
+          esforco?: string | null
+          exige_carteirinha?: boolean
           exige_cpf?: boolean
           exige_nascimento?: boolean
           exige_nome_completo?: boolean
@@ -119,8 +131,11 @@ export type Database = {
           greeting?: string | null
           id?: string
           instrucoes?: string | null
+          modelo?: string | null
           operating_hours?: Json | null
           operating_mode?: string
+          prompt?: string | null
+          prompt_padrao_versao?: string | null
           publico_atendido?: string | null
           published_at?: string | null
           published_by?: string | null
@@ -7458,6 +7473,16 @@ export type Database = {
       salvar_preparo_do_procedimento: {
         Args: { p_procedure_id: string; p_texto: string; p_versao_lida: number }
         Returns: Json
+      }
+      salvar_prompt_do_agente: {
+        Args: {
+          p_clinic_id: string
+          p_esforco: string
+          p_modelo: string
+          p_prompt: string
+          p_prompt_padrao_versao: string
+        }
+        Returns: undefined
       }
       salvar_requisitos_do_procedimento: {
         Args: {

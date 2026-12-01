@@ -35,7 +35,6 @@ const banco = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   fetchConfigDoAgente: vi.fn(),
   fetchVersoesDoAgente: vi.fn(),
-  motivoParaNaoSimular: vi.fn(),
   carregarConfigDoRascunho: vi.fn(),
   carregarCatalogoDoAgente: vi.fn(),
   carregarExtrasDoPainel: vi.fn(),
@@ -47,13 +46,6 @@ vi.mock("@/lib/supabase/admin", () => ({
 vi.mock("@/lib/queries/agente", () => ({
   fetchConfigDoAgente: banco.fetchConfigDoAgente,
   fetchVersoesDoAgente: banco.fetchVersoesDoAgente,
-}));
-vi.mock("@/lib/agente/simulador", () => ({
-  motivoParaNaoSimular: banco.motivoParaNaoSimular,
-  TEXTOS_DO_SIMULADOR: {
-    naoConferiu:
-      "Não foi possível conferir se a IA pode responder. Tente de novo.",
-  },
 }));
 vi.mock("@/lib/agente/contexto", () => ({
   carregarConfigDoRascunho: banco.carregarConfigDoRascunho,
@@ -138,7 +130,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   banco.createClient.mockResolvedValue({});
   banco.createAdminClient.mockReturnValue(adminComALista());
-  banco.motivoParaNaoSimular.mockResolvedValue(null);
   banco.carregarExtrasDoPainel.mockResolvedValue({
     instrucoesMudaram: false,
     versoesComInstrucoesMudadas: [],
@@ -194,7 +185,6 @@ describe("página", () => {
       "ia_clinicas_da_fase_controlada",
     ]);
     expect(banco.fetchConfigDoAgente).not.toHaveBeenCalled();
-    expect(banco.motivoParaNaoSimular).not.toHaveBeenCalled();
     expect(banco.carregarExtrasDoPainel).not.toHaveBeenCalled();
   });
 
@@ -215,15 +205,11 @@ describe("página", () => {
     expect(await pagina()).toContain("Publicar alterações");
   });
 
-  it("na fase: o painel, com o motivo do simulador para quem configura", async () => {
+  it("na fase: o painel, sem o simulador (saiu em 01/12/2026)", async () => {
     sessao.atual = contexto("gestor");
-    banco.motivoParaNaoSimular.mockResolvedValue(
-      "O interruptor geral da IA está desligado.",
-    );
     const visivel = await pagina();
     expect(visivel).toContain("Publicar alterações");
-    expect(visivel).toContain("Simulador");
-    expect(visivel).toContain("O interruptor geral da IA está desligado.");
+    expect(visivel).not.toContain("Simulador");
     // so o super admin le as instrucoes
     expect(banco.fetchConfigDoAgente).toHaveBeenCalledWith(
       expect.anything(),
@@ -233,10 +219,9 @@ describe("página", () => {
     expect(banco.carregarConfigDoRascunho).not.toHaveBeenCalled();
   });
 
-  it("recepção: nem confere o simulador, e ve a dica", async () => {
+  it("recepção: ve a dica", async () => {
     sessao.atual = contexto("recepcao");
     const visivel = await pagina();
-    expect(banco.motivoParaNaoSimular).not.toHaveBeenCalled();
     expect(visivel).toContain(
       "Somente administradores e gestores alteram o agente de IA",
     );

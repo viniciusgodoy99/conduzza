@@ -11,18 +11,13 @@ import {
   salvarItemDaBaseAction,
   salvarPersonaAction,
   salvarPrazosAction,
+  salvarPromptAction,
   salvarPublicoAction,
   // [AG6 passagem] início
   salvarPassagemAction,
   // [AG6 passagem] fim
-  simularAction,
 } from "@/app/(app)/agente/actions";
-import type { EntradaDaSimulacao } from "@/components/agente/simulador";
-import type {
-  PassoDaTrilha,
-  ResultadoDaAcao,
-  ResultadoDaSimulacao,
-} from "@/components/agente/tipos";
+import type { ResultadoDaAcao } from "@/components/agente/tipos";
 import type {
   AgendaDoAgente,
   DadosExigidos,
@@ -34,13 +29,14 @@ import type {
   PassagemDaConversa,
   // [AG6 passagem] fim
   PersonaDoAgente,
+  PromptDoAgente,
   PrazosDoAgente,
   ProblemaDaPublicacao,
   PublicoDoAgente,
 } from "@/lib/domain/agente/config";
 
 // O UNICO lugar da tela que conhece o formato das Server Actions do agente
-// (app/(app)/agente/actions.ts): o painel e o simulador falam com este
+// (app/(app)/agente/actions.ts): o painel fala com este
 // contrato, e qualquer mudanca de assinatura da acao se ajusta aqui. Os
 // testes de tela trocam este modulo inteiro (vi.mock).
 
@@ -71,9 +67,10 @@ export type AcoesDoAgente = {
   ativarItemDaBase: (id: string, ativo: boolean) => Promise<ResultadoDaAcao>;
   excluirItemDaBase: (id: string) => Promise<ResultadoDaAcao>;
   salvarInstrucoes: (entrada: InstrucoesEntrada) => Promise<ResultadoDaAcao>;
+  /** 01/12/2026: o prompt, o modelo e o raciocinio (aba Prompt). */
+  salvarPrompt: (entrada: PromptDoAgente) => Promise<ResultadoDaAcao>;
   publicar: () => Promise<ResultadoDaPublicacao>;
   restaurarVersao: (versao: number) => Promise<ResultadoDaAcao>;
-  simular: (entrada: EntradaDaSimulacao) => Promise<ResultadoDaSimulacao>;
 };
 
 /** ResultadoDoAgente e ResultadoDoItemDaBase das acoes ({ ok, error }). */
@@ -108,6 +105,8 @@ export const acoesDoAgente: AcoesDoAgente = {
     resultado(await excluirItemDaBaseAction({ id })),
   salvarInstrucoes: async (entrada) =>
     resultado(await salvarInstrucoesAction(entrada)),
+  salvarPrompt: async (entrada) =>
+    resultado(await salvarPromptAction(entrada)),
   publicar: async () => {
     const r = await publicarAgenteAction();
     return r.ok
@@ -116,20 +115,4 @@ export const acoesDoAgente: AcoesDoAgente = {
   },
   restaurarVersao: async (versao) =>
     resultado(await restaurarVersaoAction({ versao })),
-  simular: async (entrada) => {
-    const r = await simularAction(entrada);
-    if (!r.ok) {
-      return { ok: false, erro: r.error };
-    }
-    const trilha: PassoDaTrilha[] = r.trilha;
-    return {
-      ok: true,
-      resposta: r.resposta,
-      tipo: r.tipo,
-      trilha,
-      rascunhoBloqueado: r.rascunhoBloqueado,
-      assinatura: r.assinatura,
-      estado: r.estado,
-    };
-  },
 };

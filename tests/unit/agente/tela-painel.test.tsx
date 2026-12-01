@@ -36,8 +36,8 @@ const CHAVES_LIVRES =
 
 // Painel da Tela 6 (Agente de IA) renderizado no servidor: as abas, o rodape
 // de publicacao, o unico lime, a recepcao desabilitada com dica, a aba das
-// instrucoes so para o super admin e as chaves travadas da conformidade
-// (C24). As abas ficam montadas (forceMount), entao o HTML estatico traz
+// instrucoes so para o super admin e as chaves travadas dos gatilhos
+// (C24; a caixa de Conformidade saiu em 01/12/2026, decisao do dono). As abas ficam montadas (forceMount), entao o HTML estatico traz
 // todas elas, com a ativa marcada.
 
 vi.mock("@/components/agente/acoes", () => ({
@@ -52,7 +52,6 @@ vi.mock("@/components/agente/acoes", () => ({
     salvarInstrucoes: vi.fn(),
     publicar: vi.fn(),
     restaurarVersao: vi.fn(),
-    simular: vi.fn(),
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -93,22 +92,23 @@ function abaSelecionada(html: string): string | null {
 }
 
 describe("abas", () => {
-  it("administrador ve as 6 abas (com a WhatsApp, onda 2), sem a das instruções", () => {
+  it("administrador ve as 7 abas (com a WhatsApp, onda 2, e a Prompt, 01/12/2026), sem a das instruções", () => {
     const html = render(dadosDeTeste());
-    expect(tags(html, "tab")).toHaveLength(6);
+    expect(tags(html, "tab")).toHaveLength(7);
     const visivel = texto(html);
     for (const rotulo of [
       "Persona",
       "Habilidades",
       "Conhecimento",
       "Regras e limites",
+      "Prompt",
       "WhatsApp",
       "Versões",
     ]) {
       expect(visivel).toContain(rotulo);
     }
     expect(visivel).not.toContain("Instruções do assistente");
-    expect(visivel).not.toMatch(/prompt/i);
+    expect(visivel).not.toContain("Prévia do prompt");
   });
 
   it("o contador do Conhecimento tem o número por extenso para o leitor", () => {
@@ -133,7 +133,7 @@ describe("abas", () => {
       }),
       "instrucoes",
     );
-    expect(tags(html, "tab")).toHaveLength(7);
+    expect(tags(html, "tab")).toHaveLength(8);
     expect(abaSelecionada(html)).toBe("instrucoes");
     const visivel = texto(html);
     expect(visivel).toContain("Instruções do assistente");
@@ -387,24 +387,19 @@ describe("recepção", () => {
     }
     expect(html).toMatch(/<fieldset disabled=""/);
   });
-
-  it("o simulador fica desabilitado, com a mensagem visível", () => {
-    expect(html).toMatch(
-      /<textarea[^>]*id="agente-simulador-mensagem"[^>]*disabled=""/,
-    );
-  });
 });
 
-describe("travas da Conformidade e dos gatilhos (C24)", () => {
+describe("travas dos gatilhos (C24), sem a caixa de Conformidade", () => {
   const html = render(dadosDeTeste());
   const travadas = tags(html, "switch").filter((tag) =>
     tag.includes('aria-disabled="true"'),
   );
 
-  it("as 8 travas, os 6 gatilhos e as 2 habilidades obrigatórias ficam ligadas", () => {
+  it("os 7 gatilhos e as 2 habilidades obrigatórias ficam ligadas", () => {
     // [AG6 urgência] início
     // AG6a: o setimo gatilho obrigatorio, a urgencia (GATILHOS_OBRIGATORIOS).
-    expect(travadas).toHaveLength(8 + 7 + 2);
+    // As 8 travas da Conformidade sairam da tela em 01/12/2026.
+    expect(travadas).toHaveLength(7 + 2);
     // [AG6 urgência] fim
     for (const tag of travadas) {
       expect(tag).toContain('aria-checked="true"');
@@ -416,15 +411,13 @@ describe("travas da Conformidade e dos gatilhos (C24)", () => {
     }
   });
 
-  it("a caixa âmbar tem o texto do brief e a dica da trava", () => {
+  it("a caixa de Conformidade não aparece (01/12/2026); a dica da trava continua nos gatilhos", () => {
     const visivel = texto(html);
-    expect(visivel).toContain(TEXTO_DA_CONFORMIDADE.texto);
-    expect(html).toMatch(
-      /data-tom="warning"[^>]*>(?:(?!<\/section>).)*Conformidade/,
-    );
+    expect(visivel).not.toContain(TEXTO_DA_CONFORMIDADE.texto);
+    expect(html).not.toContain("agente-conformidade-titulo");
     expect(visivel).toContain("Obrigatória, não pode ser desligada");
     for (const { rotulo } of TEXTO_DA_CONFORMIDADE.travas) {
-      expect(visivel).toContain(rotulo);
+      expect(visivel).not.toContain(rotulo);
     }
   });
 
@@ -461,8 +454,10 @@ describe("copia da tela", () => {
     ]) {
       const visivel = texto(render(dados));
       expect(visivel).not.toMatch(/[\u2014\u2013]/);
+      // "Prompt" e o nome da aba que o dono pediu (01/12/2026: "ter uma aba
+      // para ter o prompt do agente"); o resto do jargao continua fora.
       expect(visivel).not.toMatch(
-        /\b(prompt|token|LLM|skill|tenant|handoff|opt-in)\b/i,
+        /\b(token|LLM|skill|tenant|handoff|opt-in)\b/i,
       );
     }
   });

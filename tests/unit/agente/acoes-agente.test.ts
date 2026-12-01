@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CENARIOS_DO_SIMULADOR } from "@/components/agente/textos";
 import { TEXTO_FIXO_DO_AGENTE } from "@/lib/agente/prompt";
 import {
   configPadraoDoAgente,
@@ -19,7 +18,6 @@ import {
 //     pela sessao; a trilha nunca leva texto;
 //   - publicar roda o filtro em tudo (instrucoes inclusive) e so entao chama
 //     publicar_agente pela service role com o autor da sessao;
-//   - o simulador delega ao lib/agente/simulador (aqui um falso);
 //   - onda 2 (item 4): "Quem o assistente atende" grava publico_atendido no
 //     rascunho, pelo mesmo caminho e com a trilha sem o valor.
 
@@ -63,18 +61,10 @@ class Banco {
     answer: "Sim, ao lado.",
   };
   rascunhoAtualizado = true;
-  /** A conta normal marcada em equipe_conduzza (lida pelo service role). */
-  equipeConduzza = false;
 
   responder(op: Operacao): Resposta {
     if (op.tabela === "audit_log") {
       return { error: null };
-    }
-    if (op.tabela === "equipe_conduzza") {
-      return {
-        data: this.equipeConduzza ? { user_id: "marcada" } : null,
-        error: null,
-      };
     }
     if (op.tabela === "ai_agent_config") {
       if (op.tipo === "select" && op.colunas === "id") {
@@ -222,8 +212,6 @@ let contexto: {
   conferidoEm: string | null;
 };
 
-const simularTurno = vi.fn();
-
 vi.mock("@/lib/auth/active-clinic", () => ({
   getSessionContext: async () => sessao,
 }));
@@ -241,9 +229,6 @@ vi.mock("@/lib/agente/contexto", () => ({
     convenios: [],
     conveniosDoCadastro: [],
   }),
-}));
-vi.mock("@/lib/agente/simulador", () => ({
-  simularTurno: (...args: unknown[]) => simularTurno(...args),
 }));
 
 const acoes = await import("@/app/(app)/agente/actions");
@@ -272,7 +257,6 @@ beforeEach(() => {
     publicada: null,
     conferidoEm: CONFERIDO_EM,
   };
-  simularTurno.mockReset();
   vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 });
 
@@ -310,14 +294,6 @@ describe("guarda de toda ação", () => {
     ],
     ["publicar", () => acoes.publicarAgenteAction()],
     ["restaurar", () => acoes.restaurarVersaoAction({ versao: 1 })],
-    [
-      "simular",
-      () =>
-        acoes.simularAction({
-          mensagens: [{ autor: "paciente", texto: "Oi" }],
-          cenario: null,
-        }),
-    ],
     ["previa", () => acoes.previaDoPromptAction()],
   ];
 
@@ -348,7 +324,6 @@ describe("guarda de toda ação", () => {
       // Pela service role, so a lista das clinicas habilitadas (a guarda).
       expect(semALista(admin.rpcs)).toEqual([]);
       expect(admin.operacoes).toEqual([]);
-      expect(simularTurno).not.toHaveBeenCalled();
     },
   );
 
@@ -1005,240 +980,6 @@ describe("publicar e restaurar", () => {
     for (const versao of [0, -1, 1.5, "2"]) {
       expect((await acoes.restaurarVersaoAction({ versao })).ok).toBe(false);
     }
-  });
-});
-
-describe("simulador", () => {
-  const ASSINATURA = `v1.2.${"a".repeat(64)}`;
-  const OK = {
-    ok: true,
-    resposta: "Temos sim.",
-    tipo: "resposta",
-    trilha: [],
-    rascunhoBloqueado: null,
-    assinatura: ASSINATURA,
-  };
-
-  it("delega ao simulador com a clínica, quem testa e o fuso, e grava a trilha sem texto", async () => {
-    simularTurno.mockResolvedValue(OK);
-    const mensagens = [
-      { autor: "paciente", texto: "Oi" },
-      { autor: "assistente", texto: "Olá!", assinatura: ASSINATURA },
-      { autor: "paciente", texto: "Tem estacionamento?" },
-    ];
-    expect(await acoes.simularAction({ mensagens, cenario: "preco" })).toEqual(
-      OK,
-    );
-    expect(simularTurno).toHaveBeenCalledTimes(1);
-    // A assinatura segue para o simulador conferir (lib/agente/assinatura).
-    expect(simularTurno.mock.calls[0]?.[0]).toMatchObject({
-      clinicId: CLINICA,
-      userId: USUARIO,
-      fuso: "America/Fortaleza",
-      mensagens,
-      superAdmin: false,
-    });
-    expect(banco.trilha()[0]?.dados).toEqual({
-      clinic_id: CLINICA,
-      user_id: USUARIO,
-      action: "simulou_agente",
-      entity: "ai_agent_config",
-      entity_id: null,
-    });
-  });
-
-  // Onda 2, item 4 (contrato 4.5 e 6.1): o "Testar como" da tela chega ao
-  // simulador validado no servidor (a linha "Contato desta conversa" do
-  // prompt, como o executor manda no WhatsApp). Revisao da onda 2: antes
-  // a acao nem aceitava o campo (schema estrito) e nunca o repassava.
-  it("Testar como: lead e paciente chegam ao simulador; sem escolha vai nulo", async () => {
-    simularTurno.mockResolvedValue(OK);
-    const mensagens = [{ autor: "paciente", texto: "Oi" }];
-    for (const contato of ["lead", "paciente"] as const) {
-      expect(
-        await acoes.simularAction({ mensagens, cenario: null, contato }),
-        contato,
-      ).toEqual(OK);
-      expect(simularTurno.mock.calls.at(-1)?.[0]).toMatchObject({ contato });
-    }
-    expect(
-      await acoes.simularAction({ mensagens, cenario: null, contato: null }),
-    ).toEqual(OK);
-    expect(simularTurno.mock.calls.at(-1)?.[0]).toMatchObject({
-      contato: null,
-    });
-    expect(await acoes.simularAction({ mensagens, cenario: null })).toEqual(OK);
-    expect(simularTurno.mock.calls.at(-1)?.[0]).toMatchObject({
-      contato: null,
-    });
-  });
-
-  it("Testar como fora da lista é recusado antes de simular", async () => {
-    for (const contato of ["cliente", "Lead", 1, true]) {
-      expect(
-        await acoes.simularAction({
-          mensagens: [{ autor: "paciente", texto: "Oi" }],
-          cenario: null,
-          contato,
-        }),
-        String(contato),
-      ).toEqual({
-        ok: false,
-        error: "Dados inválidos. Recarregue a página e tente de novo.",
-      });
-    }
-    expect(simularTurno).not.toHaveBeenCalled();
-  });
-
-  it("aceita todos os cenários da tela", async () => {
-    simularTurno.mockResolvedValue(OK);
-    for (const { chave } of CENARIOS_DO_SIMULADOR) {
-      expect(
-        await acoes.simularAction({
-          mensagens: [{ autor: "paciente", texto: "Oi" }],
-          cenario: chave,
-        }),
-        chave,
-      ).toEqual(OK);
-    }
-  });
-
-  // [AG7 preparo] início
-  // AG7 (contrato 3.3 e 4.6): o cenario "Paciente pedindo o preparo" e o
-  // tipo "preparo" do simulador, em que a resposta e a mensagem que o
-  // sistema monta com o texto aprovado pelo responsavel tecnico. A acao
-  // devolve como veio (a tela mostra com a marca e segue a conversa).
-  it("o cenário do preparo e a fala do preparo passam pela ação como vieram", async () => {
-    const mensagem =
-      "Orientação de preparo para Limpeza de pele\nResponsável técnico da clínica: Dra. Ana Souza (CRM-CE 12345)\n\nVenha com roupa confortável.\n\nSe tiver qualquer dúvida sobre o preparo, responda por aqui que a equipe da clínica te ajuda.";
-    const doPreparo = { ...OK, resposta: mensagem, tipo: "preparo" };
-    simularTurno.mockResolvedValue(doPreparo);
-    expect(CENARIOS_DO_SIMULADOR.map((c) => c.chave)).toContain("preparo");
-    expect(
-      await acoes.simularAction({
-        mensagens: [
-          { autor: "paciente", texto: "Oi! Qual é o preparo?" },
-          { autor: "assistente", texto: mensagem, assinatura: ASSINATURA },
-          { autor: "paciente", texto: "Obrigada!" },
-        ],
-        cenario: "preparo",
-      }),
-    ).toEqual(doPreparo);
-  });
-  // [AG7 preparo] fim
-
-  it("recusa entrada fora do formato e conversa que não termina no paciente", async () => {
-    const invalidos: unknown[] = [
-      { mensagens: [], cenario: null },
-      { mensagens: [{ autor: "paciente", texto: "   " }], cenario: null },
-      { mensagens: [{ autor: "paciente", texto: "Oi" }], cenario: "outro" },
-      { mensagens: [{ autor: "sistema", texto: "Oi" }], cenario: null },
-      {
-        mensagens: [{ autor: "paciente", texto: "x".repeat(4001) }],
-        cenario: null,
-      },
-      {
-        mensagens: [{ autor: "paciente", texto: "Oi", extra: 1 }],
-        cenario: null,
-      },
-    ];
-    for (const entrada of invalidos) {
-      expect(await acoes.simularAction(entrada)).toEqual({
-        ok: false,
-        error: "Dados inválidos. Recarregue a página e tente de novo.",
-      });
-    }
-    expect(
-      await acoes.simularAction({
-        mensagens: [
-          { autor: "paciente", texto: "Oi" },
-          { autor: "assistente", texto: "Olá" },
-        ],
-        cenario: null,
-      }),
-    ).toEqual({
-      ok: false,
-      error: "A última mensagem do teste precisa ser do paciente.",
-    });
-    expect(simularTurno).not.toHaveBeenCalled();
-  });
-
-  it("o texto barrado só volta para o super admin, mesmo que o simulador mande (achado 12)", async () => {
-    simularTurno.mockResolvedValue({
-      ...OK,
-      tipo: "frase_fixa",
-      rascunhoBloqueado: "texto barrado",
-    });
-    const entrada = {
-      mensagens: [{ autor: "paciente", texto: "Oi" }],
-      cenario: null,
-    };
-    expect(await acoes.simularAction(entrada)).toMatchObject({
-      ok: true,
-      rascunhoBloqueado: null,
-      assinatura: ASSINATURA,
-    });
-    entrar("gestor", { superAdmin: true });
-    expect(await acoes.simularAction(entrada)).toMatchObject({
-      ok: true,
-      rascunhoBloqueado: "texto barrado",
-    });
-    expect(simularTurno.mock.calls.at(-1)?.[0]).toMatchObject({
-      superAdmin: true,
-    });
-  });
-
-  it("a conta normal marcada como equipe Conduzza também vê o texto barrado (10/11/2026)", async () => {
-    simularTurno.mockResolvedValue({
-      ...OK,
-      tipo: "frase_fixa",
-      rascunhoBloqueado: "texto barrado",
-    });
-    const entrada = {
-      mensagens: [{ autor: "paciente", texto: "Oi" }],
-      cenario: null,
-    };
-    admin.equipeConduzza = true;
-    expect(await acoes.simularAction(entrada)).toMatchObject({
-      ok: true,
-      rascunhoBloqueado: "texto barrado",
-    });
-    expect(simularTurno.mock.calls.at(-1)?.[0]).toMatchObject({
-      superAdmin: true,
-    });
-    expect(
-      admin.operacoes.find((op) => op.tabela === "equipe_conduzza")?.filtros,
-    ).toEqual([["eq", "user_id", USUARIO]]);
-    // O administrador comum (sem a marca) continua sem ver.
-    admin.equipeConduzza = false;
-    expect(await acoes.simularAction(entrada)).toMatchObject({
-      ok: true,
-      rascunhoBloqueado: null,
-    });
-    expect(simularTurno.mock.calls.at(-1)?.[0]).toMatchObject({
-      superAdmin: false,
-    });
-  });
-
-  it("motivo de não rodar volta como está; exceção vira aviso", async () => {
-    simularTurno.mockResolvedValueOnce({
-      ok: false,
-      error: "O interruptor geral da IA está desligado.",
-    });
-    const entrada = {
-      mensagens: [{ autor: "paciente", texto: "Oi" }],
-      cenario: null,
-    };
-    expect(await acoes.simularAction(entrada)).toEqual({
-      ok: false,
-      error: "O interruptor geral da IA está desligado.",
-    });
-    expect(banco.trilha()).toEqual([]);
-    simularTurno.mockRejectedValueOnce(new Error("rede"));
-    expect(await acoes.simularAction(entrada)).toEqual({
-      ok: false,
-      error: "Não foi possível testar agora. Tente de novo.",
-    });
   });
 });
 

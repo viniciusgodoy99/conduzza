@@ -33,6 +33,8 @@ export const FORMULARIOS_DO_AGENTE = [
   "publico",
   "regras",
   "agenda",
+  // 01/12/2026: a aba Prompt.
+  "prompt",
   "instrucoes",
 ] as const;
 
@@ -52,6 +54,7 @@ export const NADA_NAO_SALVO: EstadoNaoSalvo = {
   publico: false,
   regras: false,
   agenda: false,
+  prompt: false,
   instrucoes: false,
 };
 
@@ -61,6 +64,7 @@ export const GERACAO_INICIAL: GeracaoDosFormularios = {
   publico: 0,
   regras: 0,
   agenda: 0,
+  prompt: 0,
   instrucoes: 0,
 };
 
@@ -74,6 +78,7 @@ const ABA_DO_FORMULARIO: Readonly<Record<FormularioDoAgente, AbaDoAgente>> = {
   publico: "regras",
   regras: "regras",
   agenda: "regras",
+  prompt: "prompt",
   instrucoes: "instrucoes",
 };
 

@@ -513,15 +513,22 @@ export function comHorariosOferecidos(
 /**
  * Os dados que faltam, na ordem do banco: os tres pela configuracao em uso
  * (nome completo, nascimento e CPF) e a carteirinha so na consulta pelo
- * convenio, quando o convenio tem "Carteirinha obrigatoria" ou o
- * procedimento tem o requisito carteirinha (para todos ou para esse
- * convenio), e o numero nao esta no cadastro para esse convenio. Quem decide
+ * convenio, quando a clinica pede em toda consulta pelo convenio (01/12/2026),
+ * o convenio tem "Carteirinha obrigatoria" ou o procedimento tem o requisito
+ * carteirinha (para todos ou para esse convenio), e o numero nao esta no
+ * cadastro para esse convenio. Quem decide
  * de verdade e o banco (o agendar recusa com faltam_dados); isto e para o
  * turno saber o que pedir depois de reservar e para o simulador, que nao
  * grava.
  */
 export function dadosQueFaltam(entrada: {
-  exigidos: { nomeCompleto: boolean; nascimento: boolean; cpf: boolean };
+  exigidos: {
+    nomeCompleto: boolean;
+    nascimento: boolean;
+    cpf: boolean;
+    /** 01/12/2026: a carteirinha em toda consulta pelo convenio. */
+    carteirinha?: boolean;
+  };
   informados: Pick<
     DadosInformados,
     | "nome_completo"
@@ -551,7 +558,8 @@ export function dadosQueFaltam(entrada: {
   if (
     !informados.carteirinha &&
     vinculo !== null &&
-    exigeCarteirinha(catalogo, vinculo) &&
+    ((exigidos.carteirinha === true && vinculo.convenioId !== null) ||
+      exigeCarteirinha(catalogo, vinculo)) &&
     !carteirinhaDoCadastroVale(
       informados.carteirinhaNoCadastro,
       vinculo.convenioId,

@@ -200,7 +200,7 @@ describe("bloco <atendimento> e <profissionais>", () => {
     const semDados = blocoEm(
       instrucoes(
         configComAgenda({
-          dadosExigidos: { nomeCompleto: false, nascimento: false, cpf: false },
+          dadosExigidos: { nomeCompleto: false, nascimento: false, cpf: false, carteirinha: false },
         }),
       ),
       "atendimento",
@@ -209,7 +209,7 @@ describe("bloco <atendimento> e <profissionais>", () => {
     const comCpf = blocoEm(
       instrucoes(
         configComAgenda({
-          dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: true },
+          dadosExigidos: { nomeCompleto: true, nascimento: true, cpf: true, carteirinha: false },
         }),
       ),
       "atendimento",

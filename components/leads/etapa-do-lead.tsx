@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Workflow } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -10,13 +10,16 @@ import { ModalMotivoPerda } from "@/components/leads/modal-motivo-perda";
 import {
   decidirMudancaDeEtapa,
   DialogoMoverParaEtapa,
+  nomesDasReguas,
   OpcoesDeEtapa,
+  reguasPorEtapa,
   type ConfirmacaoDeEtapa,
 } from "@/components/leads/mudar-etapa";
 import { PopoverSobDemanda } from "@/components/leads/popover-sob-demanda";
 import { nomeOuTelefone } from "@/components/leads/rotulos";
 import { DisabledWithHint } from "@/components/shared/permission-hint";
 import { StatusChip } from "@/components/shared/status-chip";
+import { STATUS_TONE_VARS } from "@/lib/design/status";
 import { definicaoDaEtapa, type EtapaDaJornada } from "@/lib/domain/jornada";
 import {
   leadsKeys,
@@ -338,5 +341,142 @@ export function SeletorDeEtapa({
         }}
       />
     </PopoverSobDemanda>
+  );
+}
+
+/** Onde a etapa fica em relacao a atual, na faixa do detalhe do lead. */
+type FaseNaFaixa = "antes" | "atual" | "depois";
+
+/**
+ * A faixa das etapas da jornada no detalhe do lead (pedido do dono em
+ * 01/12/2026, no desenho do negocio do Bitrix24): segmentos ligados na
+ * ordem da jornada, a atual cheia (o par de cor do chip, com borda), as de
+ * antes mais claras, as de depois neutras, e a de papel perdido separada a
+ * direita. Cada etapa e icone, nome e cor (3 camadas). Tocar numa etapa
+ * segue as MESMAS regras do seletor: quem chama passa o escolher do
+ * useMudarEtapaDoLead. Sem permissao, tudo visivel, desabilitado e com a
+ * dica. Sem hook: o teste acha o onClick na arvore.
+ */
+export function FaixaDeEtapas({
+  etapaAtual,
+  jornada,
+  reguas,
+  podeEditar,
+  dica,
+  aoEscolher,
+}: {
+  /** A chave da etapa do lead */
+  etapaAtual: string;
+  jornada: readonly EtapaDaJornada[];
+  /** Etapas com regua de follow-up ligada; null quando nao deu para ler */
+  reguas: readonly ReguaDaEtapa[] | null;
+  podeEditar: boolean;
+  dica: string;
+  /** Recebe a etapa escolhida e o botao, para o foco voltar a ele */
+  aoEscolher: (etapa: EtapaDaJornada, gatilho: HTMLElement | null) => void;
+}) {
+  const reguaPorEtapa = reguasPorEtapa(reguas);
+  // Perdido pelo PAPEL: a clinica pode ter renomeado a etapa.
+  const caminho = jornada.filter((def) => def.papel !== "perdido");
+  const perdidas = jornada.filter((def) => def.papel === "perdido");
+  const indiceAtual = caminho.findIndex((def) => def.chave === etapaAtual);
+
+  const segmento = (def: EtapaDaJornada, fase: FaseNaFaixa) => {
+    const definicao = definicaoDaEtapa(def);
+    const tone = STATUS_TONE_VARS[definicao.tone];
+    const Icone = definicao.icon;
+    const daEtapa = reguaPorEtapa.get(def.chave);
+    const regua = daEtapa ? nomesDasReguas(daEtapa) : null;
+    const atual = fase === "atual";
+    const botao = (
+      <button
+        key={def.chave}
+        type="button"
+        disabled={!podeEditar}
+        aria-current={atual ? "step" : undefined}
+        title={
+          regua
+            ? `${definicao.label}, régua de follow-up ligada: ${regua}`
+            : definicao.label
+        }
+        onClick={(evento) => {
+          if (!atual) {
+            aoEscolher(def, evento.currentTarget);
+          }
+        }}
+        className={cn(
+          "flex h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium outline-none cz-transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid disabled:cursor-not-allowed",
+          atual && "font-bold",
+          fase === "antes" && "text-foreground",
+          fase === "depois" &&
+            "bg-surface-4 text-text-secondary enabled:hover:text-text-strong",
+        )}
+        style={
+          atual
+            ? {
+                color: tone.text,
+                backgroundColor: tone.bg,
+                boxShadow: `inset 0 0 0 2px ${tone.marker}`,
+              }
+            : fase === "antes"
+              ? {
+                  backgroundColor: `color-mix(in oklab, ${tone.bg} 55%, var(--card))`,
+                }
+              : undefined
+        }
+      >
+        {Icone ? (
+          <Icone
+            className="size-[15px] shrink-0"
+            style={{ color: tone.text }}
+            aria-hidden
+          />
+        ) : null}
+        <span className="truncate">{definicao.label}</span>
+        {regua ? (
+          <>
+            <Workflow className="size-3 shrink-0" aria-hidden />
+            <span className="sr-only">, com régua de follow-up</span>
+          </>
+        ) : null}
+      </button>
+    );
+    return podeEditar ? (
+      botao
+    ) : (
+      <DisabledWithHint key={def.chave} hint={dica} className="w-full min-w-0">
+        {botao}
+      </DisabledWithHint>
+    );
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label="Etapa do lead"
+      className="flex cz-scroll gap-3 overflow-x-auto"
+    >
+      {/* Colunas iguais de no minimo 96px: o nome corta antes de a faixa
+          rolar de lado. */}
+      <div className="grid flex-1 auto-cols-[minmax(96px,1fr)] grid-flow-col gap-0.5">
+        {caminho.map((def, indice) =>
+          segmento(
+            def,
+            indiceAtual === -1 || indice > indiceAtual
+              ? "depois"
+              : indice === indiceAtual
+                ? "atual"
+                : "antes",
+          ),
+        )}
+      </div>
+      {perdidas.length > 0 ? (
+        <div className="grid shrink-0 auto-cols-[minmax(96px,auto)] grid-flow-col gap-0.5">
+          {perdidas.map((def) =>
+            segmento(def, def.chave === etapaAtual ? "atual" : "depois"),
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }

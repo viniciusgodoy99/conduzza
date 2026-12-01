@@ -54,7 +54,11 @@ import { FRASE_DO_ASSISTENTE_VIRTUAL } from "@/lib/domain/conformidade/frase-fix
 //
 // A frase de assistente virtual (decisao do dono de 09/11/2026) e o aviso
 // antes da primeira resposta de cada conversa e a resposta ao "você é um
-// robô?". Em branco, vale a padrao (o placeholder do campo e a previa).
+// robô?". Desde 01/12/2026 (decisao do dono) o campo mostra o texto que sai:
+// a clinica que nunca escreveu ve a padrao preenchida, e em branco nao sai
+// aviso nenhum (o "robô?" continua ouvindo que e a assistente virtual). A
+// previa mostra a primeira mensagem e, separado, o encerramento, que so sai
+// no fim da conversa.
 //
 // O formulario confere o mesmo schema da acao e, por cima, as regras do
 // filtro do CFM em nome, saudacao, frase e encerramento
@@ -88,23 +92,24 @@ export function valoresDaPersona(config: ConfigDoAgente): ValoresDaPersona {
     tom: config.tom,
     usarEmoji: config.usarEmoji,
     saudacao: config.saudacao ?? "",
-    fraseDoAssistente: config.fraseDoAssistente ?? "",
+    // Nunca escrita: a padrao, preenchida, que e o que sai hoje.
+    fraseDoAssistente: config.fraseDoAssistente ?? FRASE_DO_ASSISTENTE_VIRTUAL,
     encerramento: config.encerramento ?? "",
   };
 }
 
 /**
- * O texto da previa: saudacao, a frase de assistente virtual (a digitada ou a
- * padrao), a frase de exemplo do tom e o encerramento.
+ * A primeira mensagem da previa: saudacao, a frase de assistente virtual (a
+ * digitada; em branco, nenhuma) e a frase de exemplo do tom. O encerramento
+ * fica fora: so sai no fim da conversa.
  */
 export function textoDaPrevia(valores: ValoresDaPersona): string {
   return [
     (valores.saudacao ?? "").trim(),
     fraseDoAssistenteVirtual({
-      fraseDoAssistente: valores.fraseDoAssistente ?? null,
-    }),
+      fraseDoAssistente: valores.fraseDoAssistente ?? "",
+    }) ?? "",
     EXEMPLO_DO_TOM[valores.tom],
-    (valores.encerramento ?? "").trim(),
   ]
     .filter((parte) => parte !== "")
     .join("\n\n");
@@ -309,7 +314,6 @@ export function AbaPersona({
                             value={field.value ?? ""}
                             rows={3}
                             maxLength={LIMITES_DO_AGENTE.fraseDoAssistente}
-                            placeholder={FRASE_DO_ASSISTENTE_VIRTUAL}
                             className="text-sm"
                           />
                         </FormControl>
@@ -352,6 +356,14 @@ export function AbaPersona({
                     {T.comoOPacienteVe}
                   </span>
                   <BalaoWhatsApp corpo={textoDaPrevia(valores)} />
+                  {(valores.encerramento ?? "").trim() !== "" ? (
+                    <>
+                      <span className="mt-2 text-xs font-semibold text-foreground">
+                        {T.noFimDaConversa}
+                      </span>
+                      <BalaoWhatsApp corpo={(valores.encerramento ?? "").trim()} />
+                    </>
+                  ) : null}
                 </div>
               </div>
             </fieldset>

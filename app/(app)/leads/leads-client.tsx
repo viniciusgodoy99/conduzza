@@ -50,9 +50,7 @@ import {
   tonsDasEtiquetas,
   type LeituraDasEtiquetas,
 } from "@/lib/domain/etiquetas-do-lead";
-import {
-  type EtapaDaJornada,
-} from "@/lib/domain/jornada";
+import { type EtapaDaJornada } from "@/lib/domain/jornada";
 import {
   filtrarLeads,
   filtrosDeLeadsDosValores,
@@ -76,6 +74,7 @@ import {
 import { useDadosDoServidor } from "@/lib/hooks/use-dados-do-servidor";
 import { useLeadsChannel } from "@/lib/realtime/use-leads-channel";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 
 // Tela 4: visao (kanban ou lista) e filtros vivem na URL para link direto,
 // mesmo padrao de Cadastros. UMA query da clinica com initialData do
@@ -493,7 +492,15 @@ export function LeadsClient({
   );
 
   return (
-    <div className="flex flex-col gap-3.5 p-6">
+    // Em Kanban a pagina tem a altura do <main>: o quadro fica com o resto e
+    // cada coluna rola por dentro (pedido do dono em 01/12/2026). A lista
+    // continua crescendo e rolando a pagina.
+    <div
+      className={cn(
+        "flex flex-col gap-3.5 p-6",
+        visaoEfetiva === "kanban" && "h-full",
+      )}
+    >
       <PageHeader tituloNaBarra title="Leads" />
 
       <AvisoCelular />

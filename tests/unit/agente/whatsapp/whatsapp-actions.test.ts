@@ -55,6 +55,8 @@ type DadosFalsos = {
   } | null;
   /** Os ids dos numeros ligados (varios desde 19/10/2026). */
   numerosLigados: string[];
+  /** 01/12/2026: a producao confere a versao publicada. */
+  situacao?: { versaoPublicada: number | null };
   telefones: {
     id: string;
     telefone: string;
@@ -289,7 +291,7 @@ beforeEach(() => {
 });
 
 const todasAsAcoes = [
-  () => definirEscolhaDaIaAction({ escolha: "simulador" }),
+  () => definirEscolhaDaIaAction({ escolha: "desligado" }),
   () => alternarNumeroDaIaAction({ whatsappAccountId: NUMERO, ligado: true }),
   () =>
     adicionarTelefoneDaIaAction({
@@ -370,7 +372,7 @@ describe("guarda", () => {
   it("super admin com outro papel na clínica altera", async () => {
     registro.papel = "gestor";
     registro.superAdmin = true;
-    expect(await definirEscolhaDaIaAction({ escolha: "simulador" })).toEqual({
+    expect(await definirEscolhaDaIaAction({ escolha: "desligado" })).toEqual({
       ok: true,
     });
     expect(registro.rpcs.map((r) => r.nome)).toEqual([
@@ -388,8 +390,10 @@ describe("entradas estritas", () => {
   it("formato fora do esperado: dados inválidos, sem banco", async () => {
     const invalidas = [
       () => definirEscolhaDaIaAction({ escolha: "numero_inteiro" }),
-      () => definirEscolhaDaIaAction({ escolha: "simulador", extra: 1 }),
-      () => definirEscolhaDaIaAction("simulador"),
+      () => definirEscolhaDaIaAction({ escolha: "desligado", extra: 1 }),
+      () => definirEscolhaDaIaAction("desligado"),
+      // O simulador saiu em 01/12/2026: a aba nao grava mais o modo.
+      () => definirEscolhaDaIaAction({ escolha: "simulador" }),
       () => alternarNumeroDaIaAction({ whatsappAccountId: "x", ligado: true }),
       () => alternarNumeroDaIaAction({ whatsappAccountId: NUMERO }),
       // o nome antigo do campo (ate 19/10/2026) nao passa mais
@@ -452,12 +456,12 @@ describe("ligar e desligar na clínica", () => {
     expect(registro.revalidados).toEqual(REVALIDADOS);
   });
 
-  it("só simulador: modo simulador", async () => {
-    await definirEscolhaDaIaAction({ escolha: "simulador" });
-    expect(registro.rpcs[0]?.args).toMatchObject({
-      p_liberada: true,
-      p_modo: "simulador",
+  it("o Só simulador saiu (01/12/2026): recusado, sem banco", async () => {
+    expect(await definirEscolhaDaIaAction({ escolha: "simulador" })).toEqual({
+      ok: false,
+      error: "Dados inválidos. Recarregue a página e tente de novo.",
     });
+    expect(registro.rpcs).toEqual([]);
   });
 
   it("conversar com a equipe: modo contatos, com número e telefone conferidos", async () => {
@@ -536,7 +540,7 @@ describe("ligar e desligar na clínica", () => {
 
   it("42501 do banco: texto de permissão, e o log só com código", async () => {
     registro.errosDoRpc.set("definir_liberacao_da_ia", { code: "42501" });
-    expect(await definirEscolhaDaIaAction({ escolha: "simulador" })).toEqual({
+    expect(await definirEscolhaDaIaAction({ escolha: "desligado" })).toEqual({
       ok: false,
       error: TEXTOS_DA_IA.semPermissao,
     });
@@ -545,7 +549,7 @@ describe("ligar e desligar na clínica", () => {
         "ia_liberacao_nao_alterada",
         {
           clinic_id: TESTE123,
-          kind: "escolha_simulador",
+          kind: "escolha_desligado",
           error_code: "42501",
         },
       ],
@@ -553,45 +557,59 @@ describe("ligar e desligar na clínica", () => {
     expect(registro.revalidados).toEqual([]);
   });
 
-  // Revisao da onda 2: em producao (numero_inteiro), so o Painel geral
-  // muda o modo; "Só simulador" e "Desligado" pela aba gravavam o modo
-  // com o estado ainda producao. A clinica para pelo Pausar.
-  it("em produção, nenhuma escolha muda o modo por aqui, nem para a equipe Conduzza", async () => {
-    registro.dados = {
+  // Decisao do dono de 01/12/2026 ("Pode desconsiderar esses 12 pre
+  // requisitos"): "Atendendo os contatos" liga e desliga pela aba, com
+  // versao publicada e um numero ligado; o banco muda o estado da clinica.
+  it("o administrador liga a produção com versão publicada e número, sem os requisitos", async () => {
+    registro.dados = dadosCompletos({ situacao: { versaoPublicada: 2 } });
+    expect(await definirEscolhaDaIaAction({ escolha: "producao" })).toEqual({
+      ok: true,
+    });
+    expect(
+      registro.rpcs.map((r) => [r.nome, r.args.p_liberada, r.args.p_modo]),
+    ).toEqual([["definir_liberacao_da_ia", true, "numero_inteiro"]]);
+  });
+
+  it("sem versão publicada ou sem número, a produção é recusada antes do banco", async () => {
+    for (const dados of [
+      dadosCompletos({ situacao: { versaoPublicada: null } }),
+      dadosCompletos({ situacao: { versaoPublicada: 2 }, numerosLigados: [] }),
+    ]) {
+      registro.dados = dados;
+      expect(await definirEscolhaDaIaAction({ escolha: "producao" })).toEqual({
+        ok: false,
+        error: TEXTOS_DA_IA.faltaParaProducao,
+      });
+    }
+    expect(registro.rpcs).toEqual([]);
+  });
+
+  it("em produção, o administrador volta para a equipe ou desliga por aqui", async () => {
+    registro.dados = dadosCompletos({
       liberacao: {
         liberada: true,
         modo: "numero_inteiro",
         pausadaPelaClinica: false,
         tetoDiarioCentavosUsd: 500,
       },
-      numerosLigados: [NUMERO],
-      telefones: [],
-      interruptorLigado: true,
-    } satisfies DadosFalsos;
-    for (const superAdmin of [false, true]) {
-      registro.superAdmin = superAdmin;
-      for (const escolha of ["desligado", "simulador", "equipe"] as const) {
-        expect(
-          await definirEscolhaDaIaAction({ escolha }),
-          `${escolha} ${superAdmin}`,
-        ).toEqual({
-          ok: false,
-          error: TEXTOS_DA_IA.emProducaoSoPeloPainel,
-        });
-      }
-    }
-    expect(registro.rpcs).toEqual([]);
-    expect(registro.revalidados).toEqual([]);
-  });
-
-  it("o banco recusa a clínica em produção (P0001 clinica_em_producao): o mesmo texto", async () => {
-    registro.errosDoRpc.set("definir_liberacao_da_ia", {
-      code: "P0001",
-      message: "clinica_em_producao",
     });
     expect(await definirEscolhaDaIaAction({ escolha: "desligado" })).toEqual({
+      ok: true,
+    });
+    expect(
+      registro.rpcs.map((r) => [r.nome, r.args.p_liberada]),
+    ).toEqual([["definir_liberacao_da_ia", false]]);
+  });
+
+  it("o banco recusa a produção sem o mínimo (P0001 sem_numero_ligado): o que falta", async () => {
+    registro.dados = dadosCompletos({ situacao: { versaoPublicada: 2 } });
+    registro.errosDoRpc.set("definir_liberacao_da_ia", {
+      code: "P0001",
+      message: "sem_numero_ligado",
+    });
+    expect(await definirEscolhaDaIaAction({ escolha: "producao" })).toEqual({
       ok: false,
-      error: TEXTOS_DA_IA.emProducaoSoPeloPainel,
+      error: TEXTOS_DA_IA.faltaParaProducao,
     });
   });
 });
@@ -988,7 +1006,7 @@ describe("ligar o modo e o número: o administrador e a equipe Conduzza (10/11/2
     ]);
   });
 
-  it("em produção, ligar número fica com a equipe Conduzza; desligar continua livre", async () => {
+  it("em produção, o administrador liga número também (01/12/2026); desligar continua livre", async () => {
     registro.dados = dadosCompletos({
       liberacao: {
         liberada: true,
@@ -999,13 +1017,8 @@ describe("ligar o modo e o número: o administrador e a equipe Conduzza (10/11/2
     });
     expect(
       await alternarNumeroDaIaAction({ whatsappAccountId: NUMERO, ligado: true }),
-    ).toEqual({
-      ok: false,
-      error: TEXTOS_DA_IA.numeroEmProducaoSoPelaEquipe,
-    });
-    expect(registro.rpcs.map((r) => r.nome)).not.toContain(
-      "definir_numero_da_ia",
-    );
+    ).toEqual({ ok: true });
+    expect(registro.rpcs.map((r) => r.nome)).toContain("definir_numero_da_ia");
     expect(
       await alternarNumeroDaIaAction({
         whatsappAccountId: NUMERO,
@@ -1838,7 +1851,7 @@ describe("onda 2: pausar e retomar (item 11)", () => {
     }
   });
 
-  it("pausar sem o WhatsApp ligado (desligado ou só simulador): recusado sem banco", async () => {
+  it("pausar sem o WhatsApp ligado (desligado ou o modo simulador antigo do banco): recusado sem banco", async () => {
     for (const liberacao of [
       null,
       {

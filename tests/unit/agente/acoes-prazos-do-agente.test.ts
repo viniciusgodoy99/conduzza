@@ -143,7 +143,6 @@ vi.mock("@/lib/agente/contexto", () => ({
   carregarConfigDoRascunho: vi.fn(),
   carregarCatalogoDoAgente: vi.fn(),
 }));
-vi.mock("@/lib/agente/simulador", () => ({ simularTurno: vi.fn() }));
 
 const acoes = await import("@/app/(app)/agente/actions");
 

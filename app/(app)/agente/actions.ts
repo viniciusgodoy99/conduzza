@@ -7,12 +7,13 @@ import {
   carregarCatalogoDoAgente,
   carregarConfigDoRascunho,
 } from "@/lib/agente/contexto";
-import type { PassoDoTurno } from "@/lib/agente/laco";
-import { agoraNaClinica, previaDoPrompt } from "@/lib/agente/prompt";
-import { TAMANHO_MAXIMO_DO_ESTADO } from "@/lib/agente/assinatura";
-import { simularTurno } from "@/lib/agente/simulador";
+import {
+  agoraNaClinica,
+  previaDoPrompt,
+  TEXTO_FIXO_DO_AGENTE,
+  VERSAO_DO_PROMPT,
+} from "@/lib/agente/prompt";
 import { getSessionContext } from "@/lib/auth/active-clinic";
-import { ehDaEquipeConduzza } from "@/lib/auth/equipe-conduzza";
 import {
   agendaDoAgenteSchema,
   agendaDoBanco,
@@ -36,6 +37,7 @@ import {
   problemaNoTextoDoAgente,
   problemasDaPublicacao,
   problemasParaQuemPublica,
+  promptDoAgenteSchema,
   publicoParaOBanco,
   publicoSchema,
   // [AG6 passagem] início
@@ -44,7 +46,6 @@ import {
   // [AG6 passagem] fim
   ROTULO_DO_CAMPO_DE_TEXTO,
   textoDoProblemaDaPublicacao,
-  tipoDoContatoSchema,
   type CampoDeTextoDoAgente,
   type ProblemaDaPublicacao,
 } from "@/lib/domain/agente/config";
@@ -122,32 +123,6 @@ export type ResultadoDaPublicacaoDoAgente =
   | { ok: true; versao: number }
   | { ok: false; error: string; problemas?: ProblemaDaPublicacao[] };
 
-export type ResultadoDaSimulacaoDoAgente =
-  | {
-      ok: true;
-      resposta: string;
-      // [AG7 preparo] início
-      // No preparo, `resposta` e a mensagem que o sistema monta com o texto
-      // aprovado pelo responsavel tecnico (lib/agente/simulador.ts; contrato
-      // da AG7, 4.6). A tela mostra com a marca e nao encerra a conversa.
-      tipo: "resposta" | "frase_fixa" | "preparo";
-      // [AG7 preparo] fim
-      trilha: PassoDoTurno[];
-      /** O que o filtro barrou: so para o super admin (nulo para os outros). */
-      rascunhoBloqueado: string | null;
-      /**
-       * A assinatura desta resposta: a tela guarda e manda de volta na fala
-       * do assistente ({ autor: "assistente", texto, assinatura }).
-       */
-      assinatura: string;
-      /**
-       * AG3: o estado do atendimento simulado (assinado, ligado a esta
-       * resposta): a tela guarda e manda de volta no proximo pedido.
-       */
-      estado: string;
-    }
-  | { ok: false; error: string };
-
 export type ResultadoDaPrevia =
   { ok: true; texto: string } | { ok: false; error: string };
 
@@ -157,6 +132,9 @@ const TEXTOS = {
   semPermissao: "Somente administradores e gestores alteram o agente de IA",
   soEquipeConduzza:
     "Somente a equipe Conduzza mexe nas instruções do assistente.",
+  // 01/12/2026 (decisao do dono): o prompt, o modelo e o raciocinio.
+  soAdministradorNoPrompt:
+    "Somente o administrador da clínica ou a equipe Conduzza muda o prompt.",
   dadosInvalidos: "Dados inválidos. Recarregue a página e tente de novo.",
   naoSalvou: "Não foi possível salvar. Tente de novo.",
   corrida:
@@ -172,75 +150,16 @@ const TEXTOS = {
   naoRestaurou: "Não foi possível restaurar esta versão. Tente de novo.",
   naoLeu:
     "Não foi possível carregar a configuração do assistente. Recarregue a página e tente de novo.",
-  naoSimulou: "Não foi possível testar agora. Tente de novo.",
-  ultimaDoPaciente: "A última mensagem do teste precisa ser do paciente.",
   mudouAoPublicar:
     "O agente mudou enquanto você publicava. Confira e publique de novo.",
 } as const;
 
 const PAGINA_DO_AGENTE = "/agente";
 
-/** Os cenarios do simulador (components/agente/textos.ts; teste confere). */
-const CENARIOS = [
-  "preco",
-  "agendar",
-  "sintoma",
-  "irritado",
-  "cancelar",
-  "remarcar",
-  // AG5: a IA coloca o paciente na lista de espera.
-  "lista_de_espera",
-  // [AG6 urgência] início
-  // AG6a: o sinal de emergencia (passa para a equipe, marcada como Urgente).
-  "urgencia",
-  // [AG6 urgência] fim
-  // [AG7 preparo] início
-  // AG7: a pessoa pede a orientacao de preparo (o sistema manda o texto
-  // aprovado pelo responsavel tecnico; no simulador, so mostra).
-  "preparo",
-  // [AG7 preparo] fim
-] as const;
-
-/** Teto de uma fala no simulador (o portao escala acima de 1.000). */
-const CARACTERES_POR_FALA = 4000;
-/** Teto de falas por rodada do simulador. */
-const FALAS_POR_RODADA = 40;
-
 const idSchema = z.object({ id: z.uuid() }).strict();
 const ativarSchema = z.object({ id: z.uuid(), ativo: z.boolean() }).strict();
 const versaoSchema = z
   .object({ versao: z.number().int().positive().max(1_000_000) })
-  .strict();
-const simulacaoSchema = z
-  .object({
-    mensagens: z
-      .array(
-        z
-          .object({
-            autor: z.enum(["paciente", "assistente"]),
-            texto: z.string().trim().min(1).max(CARACTERES_POR_FALA),
-            /** A do servidor, nas falas do assistente (lib/agente/assinatura). */
-            assinatura: z.string().max(100).nullable().optional(),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(FALAS_POR_RODADA),
-    cenario: z.enum(CENARIOS).nullable().optional(),
-    /**
-     * O "Testar como" da tela (onda 2, item 4; contrato 4.5): lead,
-     * paciente ou nulo (sem escolha: sem a linha do contato no prompt).
-     * Validado aqui; o simulador monta o prompt como o executor monta no
-     * WhatsApp para o contato desse tipo.
-     */
-    contato: tipoDoContatoSchema.optional(),
-    /**
-     * AG3: o pacote assinado do estado do atendimento simulado, como o
-     * servidor mandou na ultima resposta (lib/agente/assinatura.ts). Nulo ou
-     * ausente: o atendimento comeca do zero.
-     */
-    estado: z.string().max(TAMANHO_MAXIMO_DO_ESTADO).nullable().optional(),
-  })
   .strict();
 
 type Quem = {
@@ -248,6 +167,8 @@ type Quem = {
   clinicId: string;
   timezone: string;
   superAdmin: boolean;
+  /** O papel na clinica ativa (o prompt e so do administrador). */
+  role: string;
 };
 
 /**
@@ -272,6 +193,7 @@ async function exigirQuemConfigura(): Promise<Quem | { error: string }> {
     clinicId,
     timezone,
     superAdmin: context.isProductAdmin,
+    role,
   };
 }
 
@@ -1034,6 +956,53 @@ export async function salvarInstrucoesAction(
   return { ok: true };
 }
 
+/**
+ * O prompt, o modelo e o nivel de raciocinio do rascunho (decisao do dono de
+ * 01/12/2026, aba Prompt). So o administrador da clinica e a equipe Conduzza
+ * (o gestor nao; a RPC confere de novo). O prompt igual ao padrao grava nulo
+ * (a clinica segue o padrao quando ele melhorar). Sem o filtro do CFM: o
+ * prompt descreve as proibicoes, e as travas ficam no filtro de saida. A
+ * trilha da RPC nao leva o texto.
+ */
+export async function salvarPromptAction(
+  entrada: unknown,
+): Promise<ResultadoDoAgente> {
+  const quem = await exigirQuemConfigura();
+  if ("error" in quem) {
+    return { ok: false, error: quem.error };
+  }
+  if (!quem.superAdmin && quem.role !== "admin") {
+    return { ok: false, error: TEXTOS.soAdministradorNoPrompt };
+  }
+  const parsed = promptDoAgenteSchema.strict().safeParse(entrada);
+  if (!parsed.success) {
+    return { ok: false, error: erroDaEntrada(parsed.error) };
+  }
+  const { modelo, esforco } = parsed.data;
+  const prompt =
+    parsed.data.prompt === TEXTO_FIXO_DO_AGENTE.trim()
+      ? null
+      : parsed.data.prompt;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("salvar_prompt_do_agente", {
+    p_clinic_id: quem.clinicId,
+    p_prompt: prompt,
+    p_prompt_padrao_versao: VERSAO_DO_PROMPT,
+    p_modelo: modelo,
+    p_esforco: esforco,
+  });
+  if (error) {
+    return falhou(
+      quem,
+      "prompt",
+      error,
+      error.code === "42501" ? TEXTOS.soAdministradorNoPrompt : TEXTOS.naoSalvou,
+    );
+  }
+  revalidatePath(PAGINA_DO_AGENTE);
+  return { ok: true };
+}
+
 /** A "Prévia do prompt" do rascunho (so super admin, somente leitura). */
 export async function previaDoPromptAction(): Promise<ResultadoDaPrevia> {
   const quem = await exigirQuemConfigura();
@@ -1218,72 +1187,4 @@ export async function restaurarVersaoAction(
   );
   revalidatePath(PAGINA_DO_AGENTE);
   return { ok: true };
-}
-
-// ---------------------------------------------------------------------------
-// Simulador
-// ---------------------------------------------------------------------------
-
-/**
- * Uma rodada do simulador sobre o RASCUNHO (lib/agente/simulador.ts). Nada
- * e enviado a paciente nem gravado em conversa; so o gasto (ia_uso) e a
- * trilha da acao, sem texto. O historico vem do navegador e so roda com a
- * assinatura da ultima resposta conferida (lib/agente/assinatura.ts).
- */
-export async function simularAction(
-  entrada: unknown,
-): Promise<ResultadoDaSimulacaoDoAgente> {
-  const quem = await exigirQuemConfigura();
-  if ("error" in quem) {
-    return { ok: false, error: quem.error };
-  }
-  const parsed = simulacaoSchema.safeParse(entrada);
-  if (!parsed.success) {
-    return { ok: false, error: TEXTOS.dadosInvalidos };
-  }
-  const { mensagens } = parsed.data;
-  if (mensagens[mensagens.length - 1]?.autor !== "paciente") {
-    return { ok: false, error: TEXTOS.ultimaDoPaciente };
-  }
-  try {
-    const admin = createAdminClient();
-    // O texto barrado e os passos do texto descartado: so a equipe Conduzza,
-    // o super admin ou a conta normal marcada (10/11/2026: o super admin nao
-    // entra mais em clinica, e sem isto ninguem via o que foi barrado).
-    const daEquipe = await ehDaEquipeConduzza(
-      admin,
-      quem.userId,
-      quem.superAdmin,
-    );
-    const resultado = await simularTurno({
-      admin,
-      clinicId: quem.clinicId,
-      userId: quem.userId,
-      fuso: quem.timezone,
-      mensagens,
-      agoraMs: Date.now(),
-      superAdmin: daEquipe,
-      contato: parsed.data.contato ?? null,
-      estado: parsed.data.estado ?? null,
-    });
-    if (!resultado.ok) {
-      return resultado;
-    }
-    const supabase = await createClient();
-    await auditar(supabase, quem, "simulou_agente", "ai_agent_config", null);
-    return {
-      ok: true,
-      resposta: resultado.resposta,
-      tipo: resultado.tipo,
-      trilha: resultado.trilha,
-      // O texto barrado so para a equipe Conduzza (decisao 1 do dono: as
-      // instrucoes, que o modelo pode repetir, so ela le).
-      rascunhoBloqueado: daEquipe ? resultado.rascunhoBloqueado : null,
-      assinatura: resultado.assinatura,
-      estado: resultado.estado,
-    };
-  } catch {
-    log.warn("ia_simulador_falhou", { clinic_id: quem.clinicId });
-    return { ok: false, error: TEXTOS.naoSimulou };
-  }
 }

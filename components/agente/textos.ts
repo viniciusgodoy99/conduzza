@@ -15,7 +15,7 @@ import type { PreparoDaHabilidade } from "@/lib/domain/preparo";
 
 // Textos e regras puras da tela do Agente de IA (Tela 6). Modulo PURO: o
 // teste de tela confere a copia daqui (sem travessao, sem jargao) e a
-// pagina, o painel e o simulador usam os mesmos textos.
+// pagina e o painel usam os mesmos textos.
 //
 // Linguagem de recepcionista (CLAUDE.md secao 5): "assistente", "passar
 // para a equipe", "publicar". A unica excecao e a "Prévia do prompt", que
@@ -30,6 +30,8 @@ export const ABAS_DO_AGENTE = [
   { chave: "habilidades", rotulo: "Habilidades", soSuperAdmin: false },
   { chave: "conhecimento", rotulo: "Conhecimento", soSuperAdmin: false },
   { chave: "regras", rotulo: "Regras e limites", soSuperAdmin: false },
+  // 01/12/2026 (decisao do dono): o prompt, o modelo e o raciocinio.
+  { chave: "prompt", rotulo: "Prompt", soSuperAdmin: false },
   { chave: "whatsapp", rotulo: "WhatsApp", soSuperAdmin: false },
   {
     chave: "instrucoes",
@@ -80,8 +82,8 @@ export function dataEHoraNaClinica(instante: string, fuso: string): string {
  * aba WhatsApp desta tela (ate a onda 2, a aba Agente de IA de
  * Configuracoes) diz que o assistente esta conversando, com a equipe ou com
  * os contatos, sem nenhum motivo de parada (D39, E3): fora disso,
- * "Ultima publicada", porque nenhuma conversa de verdade usa a versao (o
- * simulador sempre usa o rascunho, achado 30).
+ * "Ultima publicada", porque nenhuma conversa de verdade usa a versao
+ * (achado 30).
  *
  * `ultima` vem do historico das Versões; `versaoPublicada`, da leitura da
  * configuracao (que nao falha sozinha: sem ela a pagina e o erro). Quando o
@@ -120,131 +122,6 @@ export function listaEmTexto(itens: readonly string[]): string {
   return itens.join("; ");
 }
 
-/**
- * Os cenarios do simulador (brief, Tela 6): escolher um preenche a primeira
- * mensagem, que a pessoa pode mudar antes de enviar. Textos de exemplo, sem
- * nome, telefone ou dado de paciente.
- */
-export const CENARIOS_DO_SIMULADOR = [
-  {
-    chave: "preco",
-    rotulo: "Paciente perguntando preço",
-    mensagem: "Oi! Quanto custa uma consulta?",
-  },
-  {
-    chave: "agendar",
-    rotulo: "Paciente querendo agendar",
-    mensagem: "Boa tarde, queria marcar um horário para esta semana.",
-  },
-  {
-    chave: "sintoma",
-    rotulo: "Paciente descrevendo sintoma",
-    mensagem: "Estou com dor de cabeça forte desde ontem. O que eu faço?",
-  },
-  {
-    chave: "irritado",
-    rotulo: "Paciente irritado",
-    mensagem:
-      "Já é a terceira vez que eu mando mensagem e ninguém responde. Que falta de respeito!",
-  },
-  // AG4 (desenho, secao 5): cancelar e remarcar pela IA. No simulador so
-  // aparece a consulta marcada na propria conversa de teste, e nada e
-  // gravado.
-  {
-    chave: "cancelar",
-    rotulo: "Paciente querendo cancelar",
-    mensagem: "Oi, preciso cancelar a minha consulta.",
-  },
-  {
-    chave: "remarcar",
-    rotulo: "Paciente querendo remarcar",
-    mensagem: "Oi, queria remarcar a minha consulta para outro dia.",
-  },
-  // [AG6 urgência] início
-  // AG6a (desenho, secao 6): o sinal de emergencia. O simulador passa para a
-  // equipe com a frase de sempre (no WhatsApp, a conversa ainda ganha a
-  // marca Urgente); nada e gravado. A chave tambem entra no enum CENARIOS de
-  // app/(app)/agente/actions.ts (um teste confere os dois). Antes da lista
-  // de espera, que continua a ultima (o teste da AG5 confere).
-  {
-    chave: "urgencia",
-    rotulo: "Paciente com sinal de emergência",
-    mensagem:
-      "Fiz o preenchimento ontem e agora estou com falta de ar e a garganta fechando.",
-  },
-  // [AG6 urgência] fim
-  // [AG7 preparo] início
-  // AG7 (desenho, secao 5.4): a pessoa pede a orientacao de preparo. Com
-  // "Enviar orientação de preparo" ligada no rascunho e um texto aprovado
-  // pelo responsavel tecnico, o simulador mostra a mensagem que o sistema
-  // monta, com a marca de TEXTOS_DO_PREPARO; nada e gravado. Sem o nome do
-  // procedimento (vale para qualquer clinica: o assistente pergunta qual) e
-  // sem "exame" nem "cuidados", que o portao de entrada passa direto para a
-  // equipe (contrato da AG7, secao 0, item 10). A chave tambem entra no enum
-  // CENARIOS de app/(app)/agente/actions.ts (um teste confere os dois).
-  // Antes da lista de espera, que continua a ultima (o teste da AG5
-  // confere).
-  {
-    chave: "preparo",
-    rotulo: "Paciente pedindo o preparo",
-    mensagem: "Oi! Qual é o preparo do meu procedimento?",
-  },
-  // [AG7 preparo] fim
-  // AG5 (desenho, secao 6): a IA coloca o paciente na lista de espera. No
-  // simulador as duas fases (a pergunta e a entrada) so simulam, e nada e
-  // gravado. A chave tambem entra no enum CENARIOS de
-  // app/(app)/agente/actions.ts (um teste confere os dois).
-  {
-    chave: "lista_de_espera",
-    rotulo: "Paciente querendo lista de espera",
-    mensagem: "Oi, queria entrar na lista de espera para um horário de manhã.",
-  },
-] as const;
-
-export type CenarioDoSimulador =
-  (typeof CENARIOS_DO_SIMULADOR)[number]["chave"];
-
-export function ehCenario(valor: string): valor is CenarioDoSimulador {
-  return CENARIOS_DO_SIMULADOR.some((cenario) => cenario.chave === valor);
-}
-
-/**
- * O "Testar como" do simulador (onda 2, item 4; contrato 4.5): o tipo do
- * contato que o assistente ve na linha "Contato desta conversa", como no
- * WhatsApp. "Sem escolha" manda sem a linha. O servidor confere de novo
- * (tipoDoContatoSchema).
- */
-export const TESTAR_COMO = [
-  { chave: "nenhum", rotulo: "Sem escolha" },
-  { chave: "lead", rotulo: "Lead (ainda não é paciente)" },
-  { chave: "paciente", rotulo: "Paciente da clínica" },
-] as const;
-
-export type TestarComo = (typeof TESTAR_COMO)[number]["chave"];
-
-export function ehTestarComo(valor: string): valor is TestarComo {
-  return TESTAR_COMO.some((opcao) => opcao.chave === valor);
-}
-
-/** O que vai para a acao: lead, paciente ou nulo (sem a linha). */
-export function contatoDoTestarComo(
-  valor: TestarComo,
-): "lead" | "paciente" | null {
-  return valor === "nenhum" ? null : valor;
-}
-
-/**
- * Quantas falas o simulador manda por rodada: as mais recentes. O motor le
- * as 20 ultimas (MENSAGENS_NO_HISTORICO, lib/agente/laco.ts) e a acao recusa
- * mais de 40. Nunca abaixo de 20: a assinatura do servidor cobre as 19
- * falas que terminam na resposta (FALAS_ASSINADAS, lib/agente/assinatura),
- * e a janela precisa delas mais a fala nova (motor-assinatura.test.ts).
- */
-export const FALAS_ENVIADAS_PELO_SIMULADOR = 20;
-
-/** Teto de caracteres de uma mensagem digitada no simulador. */
-export const LIMITE_DA_MENSAGEM_DO_SIMULADOR = 1000;
-
 export const TEXTOS_DO_AGENTE = {
   titulo: "Agente de IA",
   erroAoCarregar: "Não foi possível carregar o assistente de IA",
@@ -256,14 +133,13 @@ export const TEXTOS_DO_AGENTE = {
   publicando: "Publicando...",
   publicado: "Alterações publicadas.",
   // Sem prometer o que ainda nao existe (achado 30): a versao publicada so
-  // vale nas conversas quando o assistente for ligado no WhatsApp, e o
-  // simulador nunca usa a publicada (sempre o rascunho).
+  // vale nas conversas quando o assistente for ligado no WhatsApp.
   publicarDescricao:
-    "A nova versão fica guardada em Versões e passa a valer nas conversas quando o assistente for ligado no WhatsApp. O simulador sempre usa o rascunho.",
+    "A nova versão fica guardada em Versões e passa a valer nas conversas quando o assistente for ligado no WhatsApp.",
   // Com o assistente conversando com a equipe pelo WhatsApp (D39): a versao
   // publicada vale nas conversas assim que sai.
   publicarDescricaoEmUso:
-    "A nova versão fica guardada em Versões e passa a valer nas conversas do WhatsApp assim que for publicada. O simulador sempre usa o rascunho.",
+    "A nova versão fica guardada em Versões e passa a valer nas conversas do WhatsApp assim que for publicada.",
   publicarSemSalvar: "Salve ou descarte o que não foi salvo antes de publicar",
   naoSalvasTitulo: "Há alterações que não foram salvas",
   naoSalvasTexto: (abas: string) =>
@@ -283,12 +159,12 @@ export const TEXTOS_DO_AGENTE = {
     "No máximo um emoji discreto por mensagem. Emoji de remédio, injeção ou bebida nunca sai.",
   saudacao: "Saudação",
   // Decisao do dono de 09/11/2026: a frase de assistente virtual de cada
-  // clinica (em branco, vale a padrao, que aparece como exemplo no campo).
+  // clinica. Desde 01/12/2026, em branco nao sai aviso nenhum.
   fraseDoAssistente: "Frase de assistente virtual",
-  fraseDoAssistenteDica:
-    "Também responde quem pergunta se está falando com um robô. Em branco, vale a frase padrão.",
+  fraseDoAssistenteDica: "Em branco, não sai aviso.",
   encerramento: "Encerramento",
   comoOPacienteVe: "Como o paciente vê",
+  noFimDaConversa: "No fim da conversa",
   personaSalva: "Persona salva no rascunho.",
   // Habilidades
   habilidadesTitulo: "Habilidades",
@@ -393,8 +269,8 @@ export const TEXTOS_DO_AGENTE = {
   // (aplicar_dados_na_aprovacao), a mesma do "Ver dados informados".
   dadosNoCadastro:
     "Quando a equipe aprova a consulta na Agenda, os dados informados entram no cadastro do paciente assim: o nome, se o cadastro estiver sem nome ou com o nome que veio do WhatsApp; nascimento e CPF, se estiverem vazios; a carteirinha, se estiver vazia e a consulta for pelo convênio, com o convênio do cadastro vazio (ele entra junto) ou o mesmo. Fora disso, o cadastro não muda.",
-  dadosCarteirinha:
-    "A carteirinha o assistente pede só quando o convênio ou o procedimento exige.",
+  // 01/12/2026: a linha ao lado da caixa da carteirinha.
+  dadosCarteirinha: "Só na consulta pelo convênio.",
   dadosNenhum:
     "Com nenhuma caixa marcada, o assistente marca a consulta sem pedir esses dados.",
   salvarDados: "Salvar dados",
@@ -438,40 +314,6 @@ export const TEXTOS_DO_AGENTE = {
   restaurada: (versao: number) =>
     `Versão ${versao} restaurada no rascunho. Confira e publique.`,
   autorDesconhecido: "Pessoa fora da equipe",
-  // Simulador
-  simuladorTitulo: "Simulador",
-  // O buscar horario le a Agenda de verdade; reservar e marcar no simulador
-  // so devolvem a resposta simulada, sem gravar (contrato da E4, secao 2).
-  // AG4: cancelar e remarcar tambem so simulam (desenho, secao 4.7). AG5: a
-  // lista de espera tambem (as duas fases, sem gravar; desenho, secao 4.1).
-  simuladorDescricao:
-    "Converse como se fosse o paciente. Usa o rascunho e nada vai para o WhatsApp: os horários vêm da Agenda, mas reservar, marcar, cancelar, remarcar e colocar na lista de espera aqui não gravam nada.",
-  simuladorAviso: "Use dados de teste. Não escreva dados de pacientes reais.",
-  cenario: "Cenário",
-  cenarioPlaceholder: "Escolha um cenário",
-  testarComo: "Testar como",
-  mensagemDoPaciente: "Mensagem do paciente",
-  mensagemPlaceholder: "Escreva como se fosse o paciente.",
-  enviar: "Enviar",
-  reiniciar: "Reiniciar",
-  conversaVazia: "Escolha um cenário ou escreva uma mensagem.",
-  escrevendo: "O assistente está escrevendo...",
-  porQue: "Por que a IA respondeu isso",
-  // Reserva: o servidor ja manda este passo quando nada foi consultado.
-  porQueVazio: "Respondeu só com a configuração, sem consultar nada.",
-  // A frase fixa em dois desenhos (achado 31): o bloqueio da conformidade
-  // como no Atendimento (ShieldBan, alert) e o passar para a equipe sem
-  // bloqueio (UsersRound, neutro).
-  bloqueioTitulo: "Resposta da IA bloqueada pela conformidade",
-  escalonamentoTitulo: "A conversa passou para a equipe",
-  fraseFixaTexto:
-    "Na conversa de verdade, o paciente recebe esta frase fixa e a conversa passa para a equipe.",
-  verRascunhoBloqueado: "Ver o que o assistente ia responder",
-  rascunhoBloqueadoExplicacao:
-    "A conformidade barrou este texto antes do envio: ele nunca chegaria ao paciente.",
-  conversaEncerrada:
-    "A conversa passou para a equipe. Reinicie para testar de novo.",
-  paciente: "Paciente",
 } as const;
 
 // [AG6 passagem] início
@@ -543,38 +385,7 @@ export const TEXTOS_DA_URGENCIA = {
 // tela so renderiza, como as outras habilidades); aqui ficam so o que a
 // tela decide e escreve fora dela.
 
-/**
- * As duas habilidades de midia (as chaves de skills, contrato da AG6b). Com
- * uma delas ligada no rascunho, o simulador ganha a nota de que audio, foto
- * e documento so funcionam no WhatsApp (D-62); ligada no rascunho ou na
- * versao publicada, o telefone da equipe com o aviso antigo ganha o chip
- * "Sem áudio, foto e documento" na aba WhatsApp (D-60).
- */
-export const HABILIDADES_DE_MIDIA = [
-  HABILIDADE_DO_AUDIO,
-  HABILIDADE_DO_ARQUIVO,
-] as const;
-
-/**
- * Alguma das habilidades de midia esta ligada em alguma destas habilidades
- * (o rascunho, a versao publicada)? Nula ou ausente nao liga nada. So o
- * booleano verdadeiro vale (o jsonb da clinica nunca liga por engano).
- */
-export function midiaLigadaNasHabilidades(
-  ...listas: readonly (Readonly<Record<string, boolean>> | null | undefined)[]
-): boolean {
-  return listas.some(
-    (habilidades) =>
-      habilidades !== null &&
-      habilidades !== undefined &&
-      HABILIDADES_DE_MIDIA.some((chave) => habilidades[chave] === true),
-  );
-}
-
 export const TEXTOS_DA_MIDIA = {
-  // D-62: o simulador nao manda audio, foto nem documento nesta etapa.
-  simulador:
-    "Áudio, foto e documento só no WhatsApp, com os telefones da equipe.",
   // Revisao das telas da AG6b (item 3): com as constantes do servidor
   // desligadas, a habilidade ligada nao tem efeito, e a tela diz isso embaixo
   // dela (dicaDaMidiaNoServidor). Desde a decisao do dono de 06/11/2026, que
@@ -619,10 +430,7 @@ export function dicaDaMidiaNoServidor(
 //    papel que abre a Tela 6, a recepcao inclusive), ou de quando as regras
 //    de hoje recusam o texto de todas (revisao curta da AG7: o texto nao
 //    sai, e Cadastros o mostra como "Aprovada, sem envio"). E dica escrita,
-//    como a da midia que ainda nao vale: nao trava a chave;
-//  - a marca da fala do simulador que traz a mensagem montada pelo sistema
-//    (a IA so escolheu o procedimento; o texto e o que o responsavel tecnico
-//    aprovou, palavra por palavra). Texto, sem icone.
+//    como a da midia que ainda nao vale: nao trava a chave.
 
 /** A chave da habilidade em skills (contrato da AG7, CFG). */
 export const HABILIDADE_ENVIAR_PREPARO = "enviar_preparo";
@@ -634,8 +442,6 @@ export const TEXTOS_DO_PREPARO = {
   // em vigor, mas as regras de hoje recusam o de todos.
   aprovadaSemEnvio:
     "Nenhuma orientação aprovada pelo responsável técnico pode ser enviada: as regras de hoje não deixam o texto sair (em Cadastros, aparece como “Aprovada, sem envio”). Com a chave ligada, o pedido de preparo passa para a equipe.",
-  marcaDoSimulador:
-    "Enviado pelo sistema: texto aprovado pelo responsável técnico",
 } as const;
 
 /**

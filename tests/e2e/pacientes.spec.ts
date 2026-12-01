@@ -134,28 +134,44 @@ test("editar o cadastro persiste depois de recarregar", async ({ page }) => {
   await login(page, d.emails.recepcao);
   await page.goto(`/pacientes/${d.pacientes.comPacoteId}`);
 
-  const observacoes = page.getByLabel("Observações");
-  await expect(observacoes).toHaveValue("Prefere o turno da manhã.");
+  // Desde 01/12/2026 o cartao abre em leitura e o formulario so existe
+  // depois do "Editar", no cabecalho do cartao.
+  const cadastro = bloco(page, "Cadastro");
+  await expect(cadastro).toContainText("Prefere o turno da manhã.");
 
-  // Preencher e CONFERIR, repetindo até pegar. O textarea vem do servidor já
-  // com o texto dentro, então ele tem valor antes de a página hidratar: um
-  // fill que chegue nessa janela é desfeito quando o react-hook-form assume o
-  // campo com o valor inicial, e o resultado era o texto novo grudado no
-  // antigo. Esperar o valor "colar" é esperar o campo ser de verdade nosso.
-  const TEXTO_NOVO = "Prefere o fim da tarde, depois das 17h.";
+  // Clicar e CONFERIR, repetindo até pegar: um clique que chegue antes de a
+  // página hidratar não abre o formulário.
+  const observacoes = cadastro.getByLabel("Observações");
   await expect(async () => {
-    await observacoes.fill(TEXTO_NOVO);
-    await expect(observacoes).toHaveValue(TEXTO_NOVO);
+    const editar = cadastro.getByRole("button", {
+      name: "Editar",
+      exact: true,
+    });
+    if (await editar.isVisible()) {
+      await editar.click();
+    }
+    await expect(observacoes).toHaveValue("Prefere o turno da manhã.", {
+      timeout: 2_000,
+    });
   }).toPass({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Salvar cadastro" }).click();
+
+  const TEXTO_NOVO = "Prefere o fim da tarde, depois das 17h.";
+  await observacoes.fill(TEXTO_NOVO);
+  await expect(observacoes).toHaveValue(TEXTO_NOVO);
+  await cadastro.getByRole("button", { name: "Salvar", exact: true }).click();
   // Prazo folgado so aqui: esta e a primeira chamada da Server Action na
   // suite, e o servidor de desenvolvimento compila a rota na hora.
   await expect(page.getByText("Cadastro atualizado")).toBeVisible({
     timeout: 20_000,
   });
+  // Salvo, o cartao volta para a leitura ja com o texto novo.
+  await expect(
+    cadastro.getByRole("button", { name: "Editar", exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(cadastro).toContainText(TEXTO_NOVO);
 
   await page.reload();
-  await expect(page.getByLabel("Observações")).toHaveValue(TEXTO_NOVO, {
+  await expect(bloco(page, "Cadastro")).toContainText(TEXTO_NOVO, {
     timeout: 20_000,
   });
 });
@@ -208,6 +224,9 @@ test("a lista de espera abre a Lista de espera com o paciente já escolhido", as
     "href",
     `/espera?adicionar=${d.pacientes.comFaltasId}`,
   );
+  // Desde 01/12/2026 os atalhos moram no cabecalho, ao lado do nome: o
+  // cartao "Ações" saiu.
+  await expect(bloco(page, "Ações")).toHaveCount(0);
 });
 
 test("papel leitura abre a ficha inteira com as ações desabilitadas e com dica", async ({
@@ -231,11 +250,14 @@ test("papel leitura abre a ficha inteira com as ações desabilitadas e com dica
   await expect(vender).toBeVisible();
   await expect(vender).toBeDisabled();
 
-  const salvar = page.getByRole("button", { name: "Salvar cadastro" });
-  await expect(salvar).toBeVisible();
-  await expect(salvar).toBeDisabled();
+  const editar = bloco(page, "Cadastro").getByRole("button", {
+    name: "Editar",
+    exact: true,
+  });
+  await expect(editar).toBeVisible();
+  await expect(editar).toBeDisabled();
 
-  await salvar.locator("..").focus();
+  await editar.locator("..").focus();
   await expect(
     page.getByText("Seu perfil não pode editar leads e pacientes"),
   ).toBeVisible();

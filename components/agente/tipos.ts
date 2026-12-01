@@ -62,11 +62,14 @@ export type DadosDoPainel = {
   /** Previa do texto que o modelo recebe (so super admin; nula para os outros). */
   previaDoPrompt: string | null;
   /**
-   * Por que o simulador nao pode responder agora, em texto de recepcionista
-   * (ambiente, interruptor). Nulo: pode tentar (a acao confere de novo, com o
-   * teto do dia).
+   * Aba Prompt (decisao do dono de 01/12/2026): o prompt padrao
+   * (TEXTO_FIXO_DO_AGENTE) e a versao dele, lidos no servidor (o modulo do
+   * prompt nao vai ao navegador), e quem edita: o administrador da clinica e
+   * a equipe Conduzza (o gestor ve tudo desabilitado).
    */
-  motivoDoSimulador: string | null;
+  promptPadrao: string;
+  versaoDoPromptPadrao: string;
+  podeEditarPrompt: boolean;
   /**
    * A versao publicada esta mesmo em uso no WhatsApp: a aba WhatsApp desta
    * tela diz "Conversando com a equipe" ou "Atendendo os contatos", sem
@@ -99,47 +102,6 @@ export type DadosDoPainel = {
   // [AG7 preparo] fim
 };
 
-/** Quem falou na conversa do simulador. */
-export type AutorNoSimulador = "paciente" | "assistente";
-
-/**
- * Um passo do "Por que a IA respondeu isso" (nunca o texto do paciente).
- * "agenda" (E4): buscou horario, reservou, marcou ou confirmou presenca; no
- * simulador, reservar e marcar so simulam. "cadastro" (AG2): consultou as
- * unidades, o que o paciente precisa ou quem atende.
- */
-export type PassoDaTrilha = {
-  tipo:
-    "preco" | "base" | "agenda" | "cadastro" | "equipe" | "bloqueio" | "outro";
-  texto: string;
-};
-
-/** Uma fala da conversa do simulador, como a tela guarda. */
-export type FalaDoSimulador = {
-  id: string;
-  autor: AutorNoSimulador;
-  texto: string;
-  /** So nas falas do assistente: resposta propria ou a frase fixa. */
-  // [AG7 preparo] início
-  // Ou a orientacao de preparo: a mensagem que o sistema monta com o texto
-  // aprovado pelo responsavel tecnico (so a frase fixa encerra a conversa).
-  tipo?: "resposta" | "frase_fixa" | "preparo";
-  // [AG7 preparo] fim
-  /** So nas falas do assistente. */
-  trilha?: PassoDaTrilha[];
-  /**
-   * O que o filtro barrou, quando a frase fixa veio de um bloqueio. So o
-   * super admin recebe (o servidor manda nulo para os outros); nunca vai
-   * para log.
-   */
-  rascunhoBloqueado?: string | null;
-  /**
-   * So nas falas do assistente: a assinatura do servidor, devolvida como
-   * veio na rodada seguinte (sem ela, ou alterada, o servidor recusa).
-   */
-  assinatura?: string | null;
-};
-
 /**
  * O que a tela faz quando a acao termina: seDerCerto (fechar o formulario,
  * marcar como salvo) e seFalhar (mostrar o erro do servidor no formulario).
@@ -151,27 +113,3 @@ export type RetornoDaAcao = {
 
 /** O fim de uma acao, como a tela usa. */
 export type ResultadoDaAcao = { ok: true } | { ok: false; erro: string };
-
-/** O fim de uma rodada do simulador. */
-export type ResultadoDaSimulacao =
-  | {
-      ok: true;
-      resposta: string;
-      // [AG7 preparo] início
-      // No preparo, `resposta` e a mensagem montada pelo sistema (contrato
-      // da AG7, 4.6, ResultadoDoSimulador).
-      tipo: "resposta" | "frase_fixa" | "preparo";
-      // [AG7 preparo] fim
-      trilha: PassoDaTrilha[];
-      /** So para o super admin; nulo para os outros. */
-      rascunhoBloqueado: string | null;
-      /** A assinatura desta resposta (lib/agente/assinatura, no servidor). */
-      assinatura: string;
-      /**
-       * AG3: o estado do atendimento simulado (assinado pelo servidor), que
-       * a tela manda de volta no proximo pedido. Opcional so para os dubles
-       * dos testes de tela.
-       */
-      estado?: string | null;
-    }
-  | { ok: false; erro: string };
