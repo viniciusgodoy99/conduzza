@@ -176,35 +176,19 @@ test("editar o cadastro persiste depois de recarregar", async ({ page }) => {
   });
 });
 
-test("paciente descadastrado mostra o pedido, e a nova autorização exige evidência", async ({
+// Desde 01/12/2026 (pedido do dono) a ficha nao mostra a "Autorização para
+// receber mensagens": a autorizacao nasce quando o paciente escreve, e o
+// envio continua conferindo no servidor.
+test("a ficha não mostra a autorização para receber mensagens", async ({
   page,
 }) => {
   const d = dados();
   await login(page, d.emails.gestor);
   await page.goto(`/pacientes/${d.pacientes.descadastradoId}`);
-
-  const autorizacao = bloco(page, "Autorização para receber mensagens");
-  await expect(autorizacao).toContainText("Pediu para não receber mensagens");
-  await expect(autorizacao).toContainText("Descadastrada em");
-
-  await autorizacao
-    .getByRole("button", { name: "Registrar nova autorização" })
-    .click();
-  const dialogo = page.getByRole("dialog");
-  const confirmar = dialogo.getByRole("button", {
-    name: "Registrar",
-    exact: true,
-  });
-  await expect(confirmar).toBeDisabled();
-
-  await dialogo
-    .getByLabel("Evidência (obrigatória)")
-    .fill("Pediu no balcão, na frente da recepção");
-  await expect(confirmar).toBeEnabled();
-
-  // Sai sem confirmar: a ficha segue descadastrada para as proximas execucoes.
-  await dialogo.getByRole("button", { name: "Cancelar" }).click();
-  await expect(dialogo).toBeHidden();
+  await expect(bloco(page, "Cadastro")).toBeVisible();
+  await expect(
+    page.getByText("Autorização para receber mensagens"),
+  ).toHaveCount(0);
 });
 
 test("a lista de espera abre a Lista de espera com o paciente já escolhido", async ({

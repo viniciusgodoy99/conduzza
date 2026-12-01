@@ -37,6 +37,14 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
+// O painel do lead (Sheet da direita desde 01/12/2026) renderizado no lugar,
+// sem o portal do Radix.
+vi.mock("@/components/ui/sheet", () => ({
+  Sheet: ({ open, children }: { open: boolean; children: ReactNode }) =>
+    open ? <div data-parte="painel">{children}</div> : null,
+  SheetContent: ({ children }: ComponentProps<"div">) => <div>{children}</div>,
+  SheetTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
+}));
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ open, children }: { open: boolean; children: ReactNode }) =>
     open ? <div data-parte="dialogo">{children}</div> : null,

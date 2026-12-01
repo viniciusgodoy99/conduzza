@@ -4,7 +4,6 @@ import { notFound, redirect } from "next/navigation";
 
 import { AtividadesDaFicha } from "@/components/atividades/atividades-da-ficha";
 import { AcoesPaciente } from "@/components/pacientes/acoes-paciente";
-import { AutorizacaoMensagens } from "@/components/pacientes/autorizacao-mensagens";
 import { CabecalhoPaciente } from "@/components/pacientes/cabecalho-paciente";
 import { DadosCadastrais } from "@/components/pacientes/dados-cadastrais";
 import { DocumentosDoPaciente } from "@/components/pacientes/documentos-do-paciente";
@@ -265,13 +264,9 @@ export default async function FichaPacientePage({
             dica={dica}
             agoraInicial={agora.toISOString()}
           />
-          <AutorizacaoMensagens
-            contactId={ficha.contato.id}
-            consentimento={ficha.consentimento}
-            timezone={active.timezone}
-            podeEditar={podeEditar}
-            dica={dica}
-          />
+          {/* "Autorização para receber mensagens" saiu da ficha (pedido do
+              dono de 01/12/2026): a autorizacao nasce quando o paciente
+              escreve, e o envio continua conferindo no servidor. */}
           <OrigemPaciente contato={ficha.contato} timezone={active.timezone} />
           <DocumentosDoPaciente
             documentos={documentos}

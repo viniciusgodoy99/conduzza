@@ -35,12 +35,8 @@ import { ListSkeleton } from "@/components/shared/loading-skeleton";
 import { DisabledWithHint } from "@/components/shared/permission-hint";
 import { StatusChip } from "@/components/shared/status-chip";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import {
-  CONSENT_STATUS,
-  CONTACT_RECENCY,
-  STATUS_TONE_VARS,
-} from "@/lib/design/status";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { CONTACT_RECENCY } from "@/lib/design/status";
 import {
   LEITURA_SEM_DETALHES,
   type LeituraDosDetalhes,
@@ -198,24 +194,6 @@ function ValorDeAtribuicao({ valor }: { valor: TextoDeAtribuicao }) {
   );
 }
 
-function Autorizacao({ autorizado }: { autorizado: boolean }) {
-  const definicao = autorizado
-    ? CONSENT_STATUS.autorizado
-    : CONSENT_STATUS.sem_autorizacao;
-  const Icone = definicao.icon;
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 font-medium"
-      style={{ color: STATUS_TONE_VARS[definicao.tone].text }}
-    >
-      {Icone ? (
-        <Icone className="size-[15px] shrink-0 self-center" aria-hidden />
-      ) : null}
-      {autorizado ? "Autorizado" : "Sem autorização"}
-    </span>
-  );
-}
-
 export function DrawerLead({
   clinicId,
   lead,
@@ -363,10 +341,15 @@ export function DrawerLead({
   const larguraDaAcao = "w-full sm:w-auto";
 
   return (
-    <Dialog open={lead !== null} onOpenChange={(a) => (!a ? onFechar() : null)}>
-      <DialogContent
+    // Painel que desliza da direita (pedido do dono de 01/12/2026, como o
+    // do Bitrix): arredondado do lado de dentro, cerca de 45% da largura.
+    // As duas colunas aparecem quando o painel tem espaco (container
+    // /lead); estreito, empilham e o corpo inteiro rola.
+    <Sheet open={lead !== null} onOpenChange={(a) => (!a ? onFechar() : null)}>
+      <SheetContent
+        side="right"
         aria-describedby={undefined}
-        className="flex h-[85vh] flex-col gap-0 overflow-hidden p-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-w-[min(1200px,calc(100%-2rem))]"
+        className="@container/lead flex flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:max-sm:rounded-none data-[side=right]:sm:w-[max(45vw,680px)] data-[side=right]:sm:max-w-full"
       >
         {lead ? (
           <>
@@ -378,9 +361,9 @@ export function DrawerLead({
                   size={44}
                 />
                 <div className="grid min-w-0 gap-1">
-                  <DialogTitle className="truncate">
+                  <SheetTitle className="truncate">
                     {lead.name ?? formatarTelefone(lead.phone_e164)}
-                  </DialogTitle>
+                  </SheetTitle>
                   {lead.name ? (
                     <p className="text-[13px] text-text-secondary cz-num">
                       {formatarTelefone(lead.phone_e164)}
@@ -503,10 +486,10 @@ export function DrawerLead({
               </div>
             ) : null}
 
-            {/* No celular as colunas empilham e o corpo inteiro rola; do lg
-                para cima cada coluna rola sozinha. */}
-            <div className="cz-scroll min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
-              <div className="cz-scroll lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-border">
+            {/* Painel estreito: as colunas empilham e o corpo inteiro rola;
+                com espaco, cada coluna rola sozinha. */}
+            <div className="cz-scroll min-h-0 flex-1 overflow-y-auto @min-[880px]/lead:grid @min-[880px]/lead:grid-cols-[340px_minmax(0,1fr)] @min-[880px]/lead:grid-rows-1 @min-[880px]/lead:overflow-hidden">
+              <div className="cz-scroll @min-[880px]/lead:min-h-0 @min-[880px]/lead:overflow-y-auto @min-[880px]/lead:border-r @min-[880px]/lead:border-border">
                 <section className="grid gap-2.5 border-b border-border px-5 py-4">
                   <h3 className="cz-eyebrow text-text-secondary">Dados</h3>
                   <Linha rotulo="Entrou em">
@@ -527,9 +510,9 @@ export function DrawerLead({
                       </span>
                     )}
                   </Linha>
-                  <Linha rotulo="Autorização">
-                    <Autorizacao autorizado={lead.consent_ativo} />
-                  </Linha>
+                  {/* A autorizacao para receber mensagens saiu da vista da
+                      clinica (pedido do dono de 01/12/2026); o envio continua
+                      conferindo no servidor. */}
                   <Linha rotulo="Tipo">
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
                       <span>{ehPaciente ? "Paciente" : "Lead"}</span>
@@ -628,7 +611,7 @@ export function DrawerLead({
                 </section>
               </div>
 
-              <div className="cz-scroll border-t border-border lg:min-h-0 lg:overflow-y-auto lg:border-t-0">
+              <div className="cz-scroll border-t border-border @min-[880px]/lead:min-h-0 @min-[880px]/lead:overflow-y-auto @min-[880px]/lead:border-t-0">
                 <section className="grid gap-2.5 border-b border-border px-5 py-4">
                   <h3 className="cz-eyebrow text-text-secondary">Atividades</h3>
                   <SecaoDeAtividades
@@ -739,7 +722,7 @@ export function DrawerLead({
         {/* O motivo da perda (Perdido na faixa e "Marcar perdido") e a
             confirmacao da etapa com regua, dentro da janela. */}
         {etapa.dialogos}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

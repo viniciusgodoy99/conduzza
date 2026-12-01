@@ -405,7 +405,7 @@ export function FaixaDeEtapas({
           }
         }}
         className={cn(
-          "flex h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium outline-none cz-transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid disabled:cursor-not-allowed",
+          "flex min-h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-center text-[13px] leading-tight font-medium @max-[880px]/lead:flex-col @max-[880px]/lead:gap-0.5 @max-[880px]/lead:px-1.5 outline-none cz-transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid disabled:cursor-not-allowed",
           atual && "font-bold",
           fase === "antes" && "text-foreground",
           fase === "depois" &&
@@ -432,7 +432,9 @@ export function FaixaDeEtapas({
             aria-hidden
           />
         ) : null}
-        <span className="truncate">{definicao.label}</span>
+        {/* No painel estreito o icone sobe e o nome quebra entre palavras,
+            nunca no meio delas nem cortado. */}
+        <span className="min-w-0">{definicao.label}</span>
         {regua ? (
           <>
             <Workflow className="size-3 shrink-0" aria-hidden />
