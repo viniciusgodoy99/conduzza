@@ -65,7 +65,6 @@ import {
 import { fetchRespostasRapidas } from "@/lib/queries/respostas-rapidas";
 import type { Pendente } from "./equipe-client";
 // [AG7 preparo] início
-import type { DadosDoResponsavelTecnico } from "@/components/configuracoes/responsavel-tecnico-card";
 import {
   fetchResponsavelTecnicoAberto,
   type ResponsavelTecnico,
@@ -488,44 +487,6 @@ export default async function ConfiguracoesPage({
   const ehAdminPleno = ehAdministradorPleno(active.role, active.implementador);
   const dica = permissionHint(active.role, "configuracoes");
 
-  // [AG7 preparo] início
-  // O cartao "Responsavel tecnico" da aba Equipe (desenho 5.3): o RT aberto,
-  // com o e-mail do membro e se o vinculo dele esta ativo (a regra do RT
-  // vigente: sem acesso ativo, nada do que ele aprovou sai), e as pessoas
-  // ATIVAS de qualquer papel para o formulario. Nulo: a leitura do RT falhou
-  // (o cartao diz isso). Quem define e a mesma guarda da action: o
-  // administrador pleno ou a equipe Conduzza; na duvida da marca de
-  // Implementador (a leitura falhou), so o super admin.
-  const dadosDoResponsavelTecnico: DadosDoResponsavelTecnico | null =
-    responsavelTecnicoLido.ok
-      ? {
-          rt: rtAberto
-            ? {
-                nome: rtAberto.nome,
-                conselho: rtAberto.conselho,
-                numero: rtAberto.numero,
-                uf: rtAberto.uf,
-                desde: rtAberto.desde,
-                email: emailById.get(rtAberto.userId) ?? null,
-                comAcesso: rows.some(
-                  (row) =>
-                    row.user_id === rtAberto.userId && row.status === "ativo",
-                ),
-              }
-            : null,
-          pessoas: membros
-            .filter((membro) => membro.ativo)
-            .map((membro) => ({
-              userId: membro.userId,
-              nome: membro.nome,
-              email: membro.email,
-            })),
-        }
-      : null;
-  const podeDefinirRt =
-    context.isProductAdmin === true ||
-    (ehAdminPleno && context.marcaDeImplementadorIndisponivel !== true);
-  // [AG7 preparo] fim
 
   // Aba de WhatsApp: um cartao por numero ativo. Leitura dos numeros que
   // falhou vira o erro da aba (nunca uma lista vazia, que diria "nenhum
@@ -587,15 +548,6 @@ export default async function ConfiguracoesPage({
         ehAdmin={ehAdmin}
         ehAdminPleno={ehAdminPleno}
         dica={dica ?? "Seu perfil não altera as configurações"}
-        // [AG7 preparo] início
-        responsavelTecnico={{
-          dados: dadosDoResponsavelTecnico,
-          podeDefinir: podeDefinirRt,
-          timezone: active.timezone,
-          // A conta da equipe Conduzza nunca e o RT (TELA-9).
-          contaDaEquipeConduzza: context.isProductAdmin ? context.userId : null,
-        }}
-        // [AG7 preparo] fim
         clinica={
           clinicResult.error || !clinica
             ? null

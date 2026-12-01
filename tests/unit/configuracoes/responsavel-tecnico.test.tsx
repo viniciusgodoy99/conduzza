@@ -1207,7 +1207,6 @@ function propsCom<P>(no: unknown, chave: string): P | null {
 }
 
 type PropsDaTela = {
-  responsavelTecnico: ResponsavelTecnicoCardProps;
   equipe: { membros: MembroEquipe[] } | null;
 };
 
@@ -1263,14 +1262,16 @@ function sessaoComORtFora() {
 
 async function tela(): Promise<PropsDaTela> {
   const pagina = await ConfiguracoesPage({ searchParams: Promise.resolve({}) });
-  const props = propsCom<PropsDaTela>(pagina, "responsavelTecnico");
+  // Desde 01/12/2026 o cartao do RT nao vai a tela: o cliente e achado
+  // pela equipe, que leva o selo.
+  const props = propsCom<PropsDaTela>(pagina, "equipe");
   if (!props) {
-    throw new Error("o cartao do RT nao chegou ao cliente");
+    throw new Error("a tela de Configuracoes nao chegou ao cliente");
   }
   return props;
 }
 
-describe("a página: o RT junto do lote, o selo e quem define", () => {
+describe("a página: o RT junto do lote e o selo", () => {
   beforeEach(() => {
     banco.limpar();
     banco.rpc.mockImplementation(async (nome: string) => {
@@ -1308,34 +1309,22 @@ describe("a página: o RT junto do lote, o selo e quem define", () => {
     vi.restoreAllMocks();
   });
 
-  it("o RT aberto com o e-mail e o acesso; as pessoas ativas de qualquer papel; o selo só nele", async () => {
-    // A designacao encerrada (Caio) e a de outra clinica (Bia) nao contam.
+  // Decisao do dono de 01/12/2026: o cartao "Responsável técnico" saiu da
+  // tela. A pagina nao entrega mais os dados dele; o selo na lista da
+  // equipe continua so no RT, quando ha um.
+  it("o cartão não vai mais à tela; o selo só no RT aberto", async () => {
     designacao({ user_id: CAIO, ate: "2026-10-20T12:00:00+00:00" });
     designacao({ user_id: BIA, clinic_id: OUTRA_CLINICA });
     designacao({ user_id: ANA });
     const props = await tela();
-    expect(props.responsavelTecnico.timezone).toBe(TZ);
-    expect(props.responsavelTecnico.podeDefinir).toBe(true);
-    expect(props.responsavelTecnico.dados?.rt).toEqual({
-      nome: "Dra. Ana Souza",
-      conselho: "CRM",
-      numero: "12345",
-      uf: "CE",
-      desde: "2026-10-27T13:00:00+00:00",
-      email: "ana@clinica.test",
-      comAcesso: true,
-    });
-    // Ativos de qualquer papel (a Somente leitura inclusive); o inativo fora.
-    expect(
-      props.responsavelTecnico.dados?.pessoas.map((pessoa) => pessoa.userId),
-    ).toEqual([EU, ANA, BIA]);
+    expect("responsavelTecnico" in props).toBe(false);
     const comSelo = (props.equipe?.membros ?? []).filter(
       (m) => m.responsavelTecnico === true,
     );
     expect(comSelo.map((m) => m.userId)).toEqual([ANA]);
   });
 
-  it("o RT sem acesso ativo: comAcesso falso, o selo na linha dele e fora das pessoas", async () => {
+  it("o RT sem acesso ativo: o selo na linha dele", async () => {
     banco.linhas("clinic_member").forEach((linha) => {
       if (linha.user_id === ANA) {
         linha.status = "inativo";
@@ -1343,65 +1332,27 @@ describe("a página: o RT junto do lote, o selo e quem define", () => {
     });
     designacao({ user_id: ANA });
     const props = await tela();
-    expect(props.responsavelTecnico.dados?.rt?.comAcesso).toBe(false);
-    expect(
-      props.responsavelTecnico.dados?.pessoas.map((pessoa) => pessoa.userId),
-    ).toEqual([EU, BIA]);
     const ana = props.equipe?.membros.find((m) => m.userId === ANA);
     expect(ana?.ativo).toBe(false);
     expect(ana?.responsavelTecnico).toBe(true);
   });
 
-  it("sem RT: o cartão vazio e nenhum selo", async () => {
+  it("sem RT: nenhum selo", async () => {
     designacao({ user_id: ANA, clinic_id: OUTRA_CLINICA });
     const props = await tela();
-    expect(props.responsavelTecnico.dados).toEqual({
-      rt: null,
-      pessoas: expect.any(Array),
-    });
     expect(
       (props.equipe?.membros ?? []).some((m) => m.responsavelTecnico === true),
     ).toBe(false);
   });
 
-  it("a leitura do RT que falhou: o cartão com o erro, a lista sem selo, a aba de pé", async () => {
+  it("a leitura do RT que falhou: a lista sem selo, a aba de pé", async () => {
     designacao({ user_id: ANA });
     estado.cliente = sessaoComORtFora();
     const props = await tela();
-    expect(props.responsavelTecnico.dados).toBeNull();
     expect(props.equipe).not.toBeNull();
     expect(
       (props.equipe?.membros ?? []).some((m) => m.responsavelTecnico === true),
     ).toBe(false);
-  });
-
-  it.each([
-    ["o administrador pleno", sessao(), true],
-    [
-      "a equipe Conduzza (gestor)",
-      sessao({ papel: "gestor", superAdmin: true }),
-      true,
-    ],
-    ["o gestor", sessao({ papel: "gestor" }), false],
-    ["o Implementador", sessao({ implementador: true }), false],
-    [
-      "o administrador sem a marca lida",
-      sessao({ marcaIndisponivel: true }),
-      false,
-    ],
-  ])("quem define: %s", async (_quem, contexto, pode) => {
-    estado.sessao = contexto;
-    designacao({ user_id: ANA });
-    const props = await tela();
-    expect(props.responsavelTecnico.podeDefinir).toBe(pode);
-  });
-
-  it("a conta da equipe Conduzza vai ao cartão só quando a sessão é da equipe (TELA-9)", async () => {
-    designacao({ user_id: ANA });
-    estado.sessao = sessao({ superAdmin: true });
-    expect((await tela()).responsavelTecnico.contaDaEquipeConduzza).toBe(EU);
-    estado.sessao = sessao();
-    expect((await tela()).responsavelTecnico.contaDaEquipeConduzza).toBeNull();
   });
 });
 
