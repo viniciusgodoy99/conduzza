@@ -291,9 +291,12 @@ export function AbaFluxo({
                       <span className="font-semibold">Faz:</span>{" "}
                       {descreverAcoes(regra.acoes, nomes)}
                     </p>
-                    <p className="text-xs text-text-secondary">
+                    {/* div, nao p: enquanto conta, usoDaRegra devolve o
+                        Skeleton (um div), e div dentro de p quebra a
+                        hidratacao e a tela inteira e montada de novo. */}
+                    <div className="text-xs text-text-secondary">
                       {usoDaRegra(regra)}
-                    </p>
+                    </div>
                   </div>
                   <div className="ml-auto flex items-center gap-1">
                     {comDica(

@@ -1,4 +1,4 @@
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Request, type Route } from "@playwright/test";
 
 import { adminClient } from "../rls/stack";
 import { dados } from "./dados";
@@ -65,13 +65,30 @@ test("a prévia de quem envia não volta para a do paciente quando o Assumir dem
 
   await login(page, dados().emails.recepcao);
   await page.goto("/atendimento");
+  // As actions da abertura (marcar como lida, mensagens agendadas) saem em
+  // fila, uma por vez: so depois de TODAS voltarem a proxima action e a do
+  // Assumir. A espera fixa de 1,5 s prendia a das agendadas no lugar dela
+  // quando a fila demorava mais (30/11/2026).
+  let actionsEmVoo = 0;
+  let ultimaAction = Date.now();
+  const contar = (delta: number) => (pedido: Request) => {
+    if (pedido.method() === "POST" && pedido.headers()["next-action"]) {
+      actionsEmVoo += delta;
+      ultimaAction = Date.now();
+    }
+  };
+  page.on("request", contar(1));
+  page.on("requestfinished", contar(-1));
+  page.on("requestfailed", contar(-1));
   await page.getByText(NOME).click();
   await expect(
     page.getByText("A IA está atendendo esta conversa."),
   ).toBeVisible();
-  // A abertura dispara a action de marcar como lida: so depois dela a proxima
-  // action e a do Assumir.
-  await page.waitForTimeout(1500);
+  await expect
+    .poll(() => actionsEmVoo === 0 && Date.now() - ultimaAction >= 1500, {
+      timeout: 30_000,
+    })
+    .toBe(true);
 
   let liberarAssumir: () => void = () => undefined;
   const assumirLiberado = new Promise<void>((resolver) => {
@@ -116,17 +133,23 @@ test("a prévia de quem envia não volta para a do paciente quando o Assumir dem
       .getByRole("region", { name: "Conversa aberta" })
       .getByText("Já te passo os valores!"),
   ).toBeVisible({ timeout: 10_000 });
-  // O banco tem a previa nova, de quem enviou.
+  // O banco tem a previa nova, de quem enviou. A bolha aparece na hora do
+  // clique, antes de o Assumir voltar do servidor, e o envio so sai depois
+  // dele (fila serial): o prazo cobre os dois (medido em 30/11/2026: 2 a 3 s
+  // de Assumir no dev, e ja passou de 5 s).
   await expect
-    .poll(async () => {
-      const { data } = await admin
-        .from("conversation")
-        .select("last_preview_author")
-        .eq("id", conversaId)
-        .single();
-      return (data as { last_preview_author: string | null } | null)
-        ?.last_preview_author;
-    })
+    .poll(
+      async () => {
+        const { data } = await admin
+          .from("conversation")
+          .select("last_preview_author")
+          .eq("id", conversaId)
+          .single();
+        return (data as { last_preview_author: string | null } | null)
+          ?.last_preview_author;
+      },
+      { timeout: 20_000 },
+    )
     .toBe("usuario");
   // E o cartao tambem, mesmo depois de o retrato do Assumir chegar.
   const cartao = page

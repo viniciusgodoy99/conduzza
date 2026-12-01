@@ -210,6 +210,10 @@ describe("aba Automações de fluxo", () => {
     expect(html).toContain('aria-label="Ligar Ligar para quem entrou"');
     // Uso carregando: esqueleto com texto para leitor de tela.
     expect(html).toContain("Contando as execuções");
+    // O esqueleto e um div: dentro de um p, o navegador fecha o p antes dele,
+    // a hidratacao falha e a tela inteira e montada de novo (o clique dado
+    // nesse instante se perdia; achado da suite de 30/11/2026).
+    expect(html).not.toMatch(/<p\b[^>]*>(?:(?!<\/p>)[\s\S])*<div/);
   });
 
   it("regra composta: o Se com as condições e o Faz com as ações em ordem", () => {
