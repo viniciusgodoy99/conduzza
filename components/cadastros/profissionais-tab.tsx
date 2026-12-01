@@ -917,7 +917,7 @@ export function ProfissionaisTab({
       header: "Conselho",
       cell: ({ row }) =>
         row.original.council_type ? (
-          <span className="cz-num whitespace-nowrap text-text-secondary">
+          <span className="whitespace-nowrap text-text-secondary cz-num">
             {`${row.original.council_type} ${row.original.council_number ?? ""}`.trim()}
           </span>
         ) : (
@@ -948,7 +948,7 @@ export function ProfissionaisTab({
             ))}
             {restantes.length > 0 ? (
               <span
-                className="cz-num text-xs text-text-secondary"
+                className="text-xs text-text-secondary cz-num"
                 title={restantes.join(", ")}
               >
                 +{restantes.length}
@@ -1060,7 +1060,8 @@ export function ProfissionaisTab({
       <PainelDeCadastro
         aberto={aberto}
         aoMudarAberto={setAberto}
-        larga
+        // Editando, as duas colunas (dados e agenda); so lendo, a lista.
+        larga={somenteLeitura ? true : "dupla"}
         titulo={
           somenteLeitura
             ? form.name
@@ -1225,358 +1226,397 @@ export function ProfissionaisTab({
           />
         ) : null}
         {/* O formulario fica fora da arvore visivel no modo leitura
-            (atributo hidden, que o preflight do Tailwind forca). */}
-        <div className="grid gap-4" hidden={somenteLeitura}>
-          <div className="grid gap-1.5">
-            <Label htmlFor="prof-nome">Nome</Label>
-            <Input
-              id="prof-nome"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-conselho">Conselho</Label>
-              <Input
-                id="prof-conselho"
-                value={form.council_type}
-                onChange={(e) =>
-                  setForm({ ...form, council_type: e.target.value })
-                }
-                placeholder="CRM, CRO, CREFITO... (vazio se não tiver)"
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="prof-numero">Número</Label>
-              <Input
-                id="prof-numero"
-                value={form.council_number}
-                onChange={(e) =>
-                  setForm({ ...form, council_number: e.target.value })
-                }
-                className="cz-num"
-              />
-            </div>
-          </div>
-          {/* gap-2 (8px) e nao 1,5: a area de toque do "x" passa 8px acima
-              e abaixo da etiqueta e nao pode cobrir o rotulo nem o campo. */}
-          <div className="grid gap-2">
-            <Label htmlFor="prof-especialidade">Especialidades</Label>
-            {form.specialties.length > 0 ? (
-              <ul
-                aria-label="Especialidades adicionadas"
-                className="flex flex-wrap gap-2"
+            (atributo hidden, que o preflight do Tailwind forca). Duas
+            colunas (pedido do dono de 01/12/2026, "deixe mais bonita"): os
+            dados do profissional a esquerda e a agenda a direita; no modal
+            estreito (celular, tablet) elas empilham. */}
+        <div className="@container/prof" hidden={somenteLeitura}>
+          <div className="grid gap-x-10 gap-y-8 @min-[760px]/prof:grid-cols-2">
+            <section
+              aria-labelledby="prof-secao-dados"
+              className="grid content-start gap-5"
+            >
+              <h3
+                id="prof-secao-dados"
+                className="text-sm font-bold text-text-strong"
               >
-                {form.specialties.map((esp) => (
-                  <li key={esp} className="flex">
-                    {/* A etiqueta nao recorta (overflow-visible): o botao de
+                Dados do profissional
+              </h3>
+              <div className="grid gap-1.5">
+                <Label htmlFor="prof-nome">Nome</Label>
+                <Input
+                  id="prof-nome"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="prof-conselho">Conselho (se tiver)</Label>
+                  <Input
+                    id="prof-conselho"
+                    value={form.council_type}
+                    onChange={(e) =>
+                      setForm({ ...form, council_type: e.target.value })
+                    }
+                    placeholder="CRM, CRO, CREFITO..."
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="prof-numero">Número</Label>
+                  <Input
+                    id="prof-numero"
+                    value={form.council_number}
+                    onChange={(e) =>
+                      setForm({ ...form, council_number: e.target.value })
+                    }
+                    className="cz-num"
+                  />
+                </div>
+              </div>
+              {/* gap-2 (8px) e nao 1,5: a area de toque do "x" passa 8px acima
+              e abaixo da etiqueta e nao pode cobrir o rotulo nem o campo. */}
+              <div className="grid gap-2">
+                <Label htmlFor="prof-especialidade">Especialidades</Label>
+                {form.specialties.length > 0 ? (
+                  <ul
+                    aria-label="Especialidades adicionadas"
+                    className="flex flex-wrap gap-2"
+                  >
+                    {form.specialties.map((esp) => (
+                      <li key={esp} className="flex">
+                        {/* A etiqueta nao recorta (overflow-visible): o botao de
                         remover tem 40x40px de verdade (achados 44 e R16).
                         Ele comeca depois do nome, entao tocar no fim do nome
                         nao remove nada, e passa so 8px da borda da
                         etiqueta, o mesmo vao ate a vizinha. */}
-                    <Badge
-                      variant="outline"
-                      className="gap-1 overflow-visible pr-0"
-                    >
-                      {esp}
-                      <button
-                        type="button"
-                        onClick={() => removerEspecialidade(esp)}
-                        aria-label={`Remover ${esp}`}
-                        className="group/remover relative -my-2 -mr-2 flex size-10 shrink-0 items-center pl-2 outline-none"
-                      >
-                        <span className="grid size-5 place-items-center rounded-sm text-text-secondary cz-transition group-hover/remover:bg-surface-3 group-hover/remover:text-text-strong group-focus-visible/remover:outline-2 group-focus-visible/remover:outline-offset-1 group-focus-visible/remover:outline-focus group-focus-visible/remover:outline-solid">
-                          <X aria-hidden className="size-3" />
-                        </span>
-                      </button>
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <div className="flex gap-2">
-              <Input
-                id="prof-especialidade"
-                value={especialidadeDigitada}
-                onChange={(e) => setEspecialidadeDigitada(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    adicionarEspecialidade();
-                  }
-                }}
-                placeholder="Digite a especialidade"
-              />
-              {/* No celular o Enter nao e obvio: o botao adiciona do mesmo
+                        <Badge
+                          variant="outline"
+                          className="gap-1 overflow-visible pr-0"
+                        >
+                          {esp}
+                          <button
+                            type="button"
+                            onClick={() => removerEspecialidade(esp)}
+                            aria-label={`Remover ${esp}`}
+                            className="group/remover relative -my-2 -mr-2 flex size-10 shrink-0 items-center pl-2 outline-none"
+                          >
+                            <span className="grid size-5 place-items-center rounded-sm text-text-secondary cz-transition group-hover/remover:bg-surface-3 group-hover/remover:text-text-strong group-focus-visible/remover:outline-2 group-focus-visible/remover:outline-offset-1 group-focus-visible/remover:outline-focus group-focus-visible/remover:outline-solid">
+                              <X aria-hidden className="size-3" />
+                            </span>
+                          </button>
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <div className="flex gap-2">
+                  <Input
+                    id="prof-especialidade"
+                    value={especialidadeDigitada}
+                    onChange={(e) => setEspecialidadeDigitada(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        adicionarEspecialidade();
+                      }
+                    }}
+                    placeholder="Digite a especialidade"
+                  />
+                  {/* No celular o Enter nao e obvio: o botao adiciona do mesmo
                   jeito. E o que ficar digitado sem adicionar entra no Salvar. */}
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10 shrink-0"
-                onClick={adicionarEspecialidade}
-              >
-                <Plus aria-hidden />
-                Adicionar
-              </Button>
-            </div>
-          </div>
-          {/* Convenios que atende (decisao do dono em 02/10/2026): o
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 shrink-0"
+                    onClick={adicionarEspecialidade}
+                  >
+                    <Plus aria-hidden />
+                    Adicionar
+                  </Button>
+                </div>
+              </div>
+              {/* Convenios que atende (decisao do dono em 02/10/2026): o
               Particular vale sempre (texto da ajuda, sem caixa), o convenio
               inativo so aparece se estava marcado, e sem convenio ativo fica
               so o texto (D6: trocar de aba fecharia o modal). */}
-          <div className="grid">
-            <ListaDeConvenios
-              legenda={ROTULO_CONVENIOS_QUE_ATENDE}
-              ajuda={AJUDA_DOS_CONVENIOS}
-              opcoes={opcoesDeConvenio}
-              marcados={conveniosMarcados}
-              aoMudar={marcarConvenio}
-              vazio={VAZIO_CONVENIOS_QUE_ATENDE}
-              podeEditar={podeEditar}
-              dica={dica}
-            />
-            {/* A regiao fica montada mesmo vazia: assim o leitor de tela
+              <div className="grid">
+                <ListaDeConvenios
+                  legenda={ROTULO_CONVENIOS_QUE_ATENDE}
+                  ajuda={AJUDA_DOS_CONVENIOS}
+                  opcoes={opcoesDeConvenio}
+                  marcados={conveniosMarcados}
+                  aoMudar={marcarConvenio}
+                  vazio={VAZIO_CONVENIOS_QUE_ATENDE}
+                  podeEditar={podeEditar}
+                  dica={dica}
+                />
+                {/* A regiao fica montada mesmo vazia: assim o leitor de tela
                 anuncia a primeira frase quando ela aparece. */}
-            <div aria-live="polite">
-              {previaDosConvenios.length > 0 ? (
-                <div className="mt-2 grid gap-1 rounded-xl bg-surface-subtle px-3.5 py-3 text-[13px] text-foreground">
-                  <p className="text-xs font-semibold text-text-secondary">
-                    Ao salvar
-                  </p>
-                  {previaDosConvenios.map((frase, indice) => (
-                    <p key={`${indice}-${frase}`}>{frase}</p>
-                  ))}
+                <div aria-live="polite">
+                  {previaDosConvenios.length > 0 ? (
+                    <div className="mt-2 grid gap-1 rounded-xl bg-surface-subtle px-3.5 py-3 text-[13px] text-foreground">
+                      <p className="text-xs font-semibold text-text-secondary">
+                        Ao salvar
+                      </p>
+                      {previaDosConvenios.map((frase, indice) => (
+                        <p key={`${indice}-${frase}`}>{frase}</p>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-          </div>
-          <fieldset className="grid min-w-0 gap-2">
-            <legend className="text-sm font-bold text-text-strong">
-              {TEXTOS_DA_IDADE_E_GRADE.idade}
-            </legend>
-            <p id="prof-idade-ajuda" className="text-xs text-text-secondary">
-              {TEXTOS_DA_IDADE_E_GRADE.idadeAjuda}
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5">
-                <Label htmlFor="prof-idade-minima">
-                  {TEXTOS_DA_IDADE_E_GRADE.idadeDe}
-                </Label>
-                <Input
-                  id="prof-idade-minima"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={LIMITES_DO_CADASTRO.idade}
-                  step={1}
-                  value={form.idade_minima}
-                  aria-describedby="prof-idade-ajuda"
-                  onChange={(e) =>
-                    setForm({ ...form, idade_minima: e.target.value })
-                  }
-                  className="cz-num"
-                />
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="prof-idade-maxima">
-                  {TEXTOS_DA_IDADE_E_GRADE.idadeAte}
-                </Label>
-                <Input
-                  id="prof-idade-maxima"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={LIMITES_DO_CADASTRO.idade}
-                  step={1}
-                  value={form.idade_maxima}
-                  aria-describedby="prof-idade-ajuda"
-                  onChange={(e) =>
-                    setForm({ ...form, idade_maxima: e.target.value })
-                  }
-                  className="cz-num"
-                />
-              </div>
-            </div>
-          </fieldset>
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="prof-cor">Cor na agenda</Label>
-            <input
-              id="prof-cor"
-              type="color"
-              value={form.calendar_color}
-              onChange={(e) =>
-                setForm({ ...form, calendar_color: e.target.value })
-              }
-              className="h-10 w-16 cursor-pointer rounded-lg border border-input bg-card p-1 cz-transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid"
-            />
-          </div>
-          <CampoDeMarcar
-            id="prof-ativo"
-            rotulo="Profissional ativo"
-            descricao={
-              form.id && !form.active
-                ? "Sai da Agenda. Consultas já marcadas continuam."
-                : undefined
-            }
-            marcado={form.active}
-            aoMudar={(marcado) => {
-              setAviso(null);
-              setConfirmouDesativar(false);
-              setForm({ ...form, active: marcado });
-            }}
-          />
-
-          <div className="grid gap-3 border-t border-border pt-4">
-            <div className="grid gap-1">
-              <p className="text-sm font-bold text-text-strong">
-                Jornada semanal
-              </p>
-              <p className="text-xs text-text-secondary">
-                Almoço: duas faixas no mesmo dia.
-              </p>
-            </div>
-            <div className="grid gap-1.5 sm:max-w-[280px]">
-              <Label htmlFor="prof-grade">
-                {TEXTOS_DA_IDADE_E_GRADE.grade}
-              </Label>
-              <Select
-                value={form.grade_minutos || SEM_GRADE}
-                onValueChange={(valor) =>
-                  setForm({
-                    ...form,
-                    grade_minutos: valor === SEM_GRADE ? "" : valor,
-                  })
-                }
-              >
-                <SelectTrigger
-                  id="prof-grade"
-                  aria-describedby="prof-grade-ajuda"
+              <fieldset className="grid min-w-0 gap-2">
+                <legend className="mb-1.5 text-xs font-semibold text-foreground">
+                  {TEXTOS_DA_IDADE_E_GRADE.idade}
+                </legend>
+                <p
+                  id="prof-idade-ajuda"
+                  className="text-xs text-text-secondary"
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={SEM_GRADE}>
-                    {rotuloDaGrade(null)}
-                  </SelectItem>
-                  {GRADES_DE_HORARIO.map((grade) => (
-                    <SelectItem key={grade} value={String(grade)}>
-                      {rotuloDaGrade(grade)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p id="prof-grade-ajuda" className="text-xs text-text-secondary">
-                {TEXTOS_DA_IDADE_E_GRADE.gradeAjuda}
-              </p>
-            </div>
-            {faixas.length === 0 ? (
-              <p className="text-[13px] text-text-secondary">
-                Sem jornada: a agenda não abre horários.
-              </p>
-            ) : (
-              <div className="grid gap-2">
-                {faixas.map((faixa) => (
-                  <div
-                    key={faixa.chave}
-                    className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-4 p-2"
-                  >
-                    <Select
-                      value={String(faixa.weekday)}
-                      onValueChange={(v) =>
-                        atualizarFaixa(faixa.chave, { weekday: Number(v) })
-                      }
-                    >
-                      <SelectTrigger
-                        aria-label="Dia da faixa"
-                        className="w-[110px]"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {WEEKDAY_LABELS.map((rotulo, indice) => (
-                          <SelectItem key={rotulo} value={String(indice)}>
-                            {rotulo}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  {TEXTOS_DA_IDADE_E_GRADE.idadeAjuda}
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="prof-idade-minima">
+                      {TEXTOS_DA_IDADE_E_GRADE.idadeDe}
+                    </Label>
                     <Input
-                      type="time"
-                      value={faixa.starts_at}
+                      id="prof-idade-minima"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={LIMITES_DO_CADASTRO.idade}
+                      step={1}
+                      value={form.idade_minima}
+                      aria-describedby="prof-idade-ajuda"
                       onChange={(e) =>
-                        atualizarFaixa(faixa.chave, {
-                          starts_at: e.target.value,
-                        })
+                        setForm({ ...form, idade_minima: e.target.value })
                       }
-                      aria-label="Início da faixa"
-                      className="w-[112px] cz-num"
+                      className="cz-num"
                     />
-                    <Input
-                      id={idDoFimDaFaixa(faixa.chave)}
-                      type="time"
-                      value={faixa.ends_at}
-                      onChange={(e) =>
-                        atualizarFaixa(faixa.chave, {
-                          ends_at: e.target.value,
-                        })
-                      }
-                      aria-label="Fim da faixa"
-                      className="w-[112px] cz-num"
-                    />
-                    {temVariasUnidades ? (
-                      <Select
-                        value={faixa.unit_id ?? "todas"}
-                        onValueChange={(v) =>
-                          atualizarFaixa(faixa.chave, {
-                            unit_id: v === "todas" ? null : v,
-                          })
-                        }
-                      >
-                        <SelectTrigger
-                          aria-label="Unidade da faixa"
-                          className="w-[130px]"
-                        >
-                          <SelectValue placeholder="Unidade" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="todas">
-                            Qualquer unidade
-                          </SelectItem>
-                          {catalogo.unidades.map((unidade) => (
-                            <SelectItem key={unidade.id} value={unidade.id}>
-                              {unidade.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    ) : null}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="ml-auto"
-                      onClick={() => removerFaixa(faixa.chave)}
-                      aria-label="Remover faixa"
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
-                    {viraODia(faixa) ? (
-                      <span className="flex basis-full items-center gap-1.5 px-1 text-xs font-medium text-warning-text">
-                        <Sunrise className="size-4 shrink-0" aria-hidden />
-                        Termina no dia seguinte (plantão noturno)
-                      </span>
-                    ) : null}
                   </div>
-                ))}
-              </div>
-            )}
-            <Button
-              variant="outline"
-              onClick={adicionarFaixa}
-              className="justify-self-start"
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="prof-idade-maxima">
+                      {TEXTOS_DA_IDADE_E_GRADE.idadeAte}
+                    </Label>
+                    <Input
+                      id="prof-idade-maxima"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={LIMITES_DO_CADASTRO.idade}
+                      step={1}
+                      value={form.idade_maxima}
+                      aria-describedby="prof-idade-ajuda"
+                      onChange={(e) =>
+                        setForm({ ...form, idade_maxima: e.target.value })
+                      }
+                      className="cz-num"
+                    />
+                  </div>
+                </div>
+              </fieldset>
+            </section>
+
+            <section
+              aria-labelledby="prof-secao-agenda"
+              className="grid content-start gap-5"
             >
-              <Plus aria-hidden /> Adicionar faixa
-            </Button>
+              <h3
+                id="prof-secao-agenda"
+                className="text-sm font-bold text-text-strong"
+              >
+                Agenda
+              </h3>
+              <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+                <div className="flex items-center gap-3">
+                  <input
+                    id="prof-cor"
+                    type="color"
+                    value={form.calendar_color}
+                    onChange={(e) =>
+                      setForm({ ...form, calendar_color: e.target.value })
+                    }
+                    className="h-10 w-14 cursor-pointer rounded-lg border border-input bg-card p-1 cz-transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid"
+                  />
+                  <Label htmlFor="prof-cor">Cor na agenda</Label>
+                </div>
+                <div className="pt-2.5">
+                  <CampoDeMarcar
+                    id="prof-ativo"
+                    rotulo="Profissional ativo"
+                    descricao={
+                      form.id && !form.active
+                        ? "Sai da Agenda. Consultas já marcadas continuam."
+                        : undefined
+                    }
+                    marcado={form.active}
+                    aoMudar={(marcado) => {
+                      setAviso(null);
+                      setConfirmouDesativar(false);
+                      setForm({ ...form, active: marcado });
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-1.5 sm:max-w-[280px]">
+                <Label htmlFor="prof-grade">
+                  {TEXTOS_DA_IDADE_E_GRADE.grade}
+                </Label>
+                <Select
+                  value={form.grade_minutos || SEM_GRADE}
+                  onValueChange={(valor) =>
+                    setForm({
+                      ...form,
+                      grade_minutos: valor === SEM_GRADE ? "" : valor,
+                    })
+                  }
+                >
+                  <SelectTrigger
+                    id="prof-grade"
+                    aria-describedby="prof-grade-ajuda"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={SEM_GRADE}>
+                      {rotuloDaGrade(null)}
+                    </SelectItem>
+                    {GRADES_DE_HORARIO.map((grade) => (
+                      <SelectItem key={grade} value={String(grade)}>
+                        {rotuloDaGrade(grade)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p
+                  id="prof-grade-ajuda"
+                  className="text-xs text-text-secondary"
+                >
+                  {TEXTOS_DA_IDADE_E_GRADE.gradeAjuda}
+                </p>
+              </div>
+
+              <div className="grid gap-3">
+                <div className="grid gap-1.5">
+                  <p className="text-xs leading-none font-semibold text-foreground">
+                    Jornada semanal
+                  </p>
+                  <p className="text-xs text-text-secondary">
+                    Almoço: duas faixas no mesmo dia.
+                  </p>
+                </div>
+                {faixas.length === 0 ? (
+                  <p className="rounded-lg bg-surface-subtle px-3.5 py-3 text-[13px] text-text-secondary">
+                    Sem jornada: a agenda não abre horários.
+                  </p>
+                ) : (
+                  <div className="grid gap-2">
+                    {faixas.map((faixa) => (
+                      <div
+                        key={faixa.chave}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <Select
+                          value={String(faixa.weekday)}
+                          onValueChange={(v) =>
+                            atualizarFaixa(faixa.chave, { weekday: Number(v) })
+                          }
+                        >
+                          <SelectTrigger
+                            aria-label="Dia da faixa"
+                            className="w-[110px]"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {WEEKDAY_LABELS.map((rotulo, indice) => (
+                              <SelectItem key={rotulo} value={String(indice)}>
+                                {rotulo}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          type="time"
+                          value={faixa.starts_at}
+                          onChange={(e) =>
+                            atualizarFaixa(faixa.chave, {
+                              starts_at: e.target.value,
+                            })
+                          }
+                          aria-label="Início da faixa"
+                          className="w-[120px] cz-num"
+                        />
+                        <Input
+                          id={idDoFimDaFaixa(faixa.chave)}
+                          type="time"
+                          value={faixa.ends_at}
+                          onChange={(e) =>
+                            atualizarFaixa(faixa.chave, {
+                              ends_at: e.target.value,
+                            })
+                          }
+                          aria-label="Fim da faixa"
+                          className="w-[120px] cz-num"
+                        />
+                        {temVariasUnidades ? (
+                          <Select
+                            value={faixa.unit_id ?? "todas"}
+                            onValueChange={(v) =>
+                              atualizarFaixa(faixa.chave, {
+                                unit_id: v === "todas" ? null : v,
+                              })
+                            }
+                          >
+                            <SelectTrigger
+                              aria-label="Unidade da faixa"
+                              className="w-[130px]"
+                            >
+                              <SelectValue placeholder="Unidade" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="todas">
+                                Qualquer unidade
+                              </SelectItem>
+                              {catalogo.unidades.map((unidade) => (
+                                <SelectItem key={unidade.id} value={unidade.id}>
+                                  {unidade.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : null}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="ml-auto"
+                          onClick={() => removerFaixa(faixa.chave)}
+                          aria-label="Remover faixa"
+                        >
+                          <Trash2 aria-hidden />
+                        </Button>
+                        {viraODia(faixa) ? (
+                          <span className="flex basis-full items-center gap-1.5 px-1 text-xs font-medium text-warning-text">
+                            <Sunrise className="size-4 shrink-0" aria-hidden />
+                            Termina no dia seguinte (plantão noturno)
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <Button
+                  variant="outline"
+                  onClick={adicionarFaixa}
+                  className="justify-self-start"
+                >
+                  <Plus aria-hidden /> Adicionar faixa
+                </Button>
+              </div>
+            </section>
           </div>
         </div>
       </PainelDeCadastro>

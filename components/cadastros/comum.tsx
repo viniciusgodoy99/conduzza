@@ -197,6 +197,9 @@ export function DetalheSomenteLeitura({
 export const LARGURA_DO_MODAL = {
   normal: "sm:max-w-[520px]",
   larga: "sm:max-w-[640px]",
+  // Formulario em duas colunas (o do profissional, pedido do dono de
+  // 01/12/2026).
+  dupla: "sm:max-w-[960px]",
 } as const;
 
 // Modal central de cadastro (criar, editar ou ver), na receita do Modal do
@@ -220,8 +223,9 @@ export function PainelDeCadastro({
   aoMudarAberto: (aberto: boolean) => void;
   titulo: string;
   descricao?: string;
-  /** 640px no lugar de 520px (formulario com tabela dentro) */
-  larga?: boolean;
+  /** 640px no lugar de 520px (formulario com tabela dentro); "dupla", 960px
+   * (formulario em duas colunas) */
+  larga?: boolean | "dupla";
   erro?: string | null;
   /** Pergunta de confirmacao que substitui o Salvar enquanto esta aberta */
   aviso?: React.ReactNode;
@@ -235,20 +239,24 @@ export function PainelDeCadastro({
         // aviso e rodape ficarem parados (flex em coluna, sem padding proprio).
         className={cn(
           "flex flex-col gap-0 overflow-hidden p-0",
-          larga ? LARGURA_DO_MODAL.larga : LARGURA_DO_MODAL.normal,
+          larga === "dupla"
+            ? LARGURA_DO_MODAL.dupla
+            : larga
+              ? LARGURA_DO_MODAL.larga
+              : LARGURA_DO_MODAL.normal,
         )}
         // Sem descricao, o modal nao aponta para uma que nao existe.
         {...(descricao ? {} : { "aria-describedby": undefined })}
       >
-        <DialogHeader className="shrink-0 px-5 pt-[18px] pr-14 pb-3.5">
+        <DialogHeader className="shrink-0 border-b border-border px-5 pt-[18px] pr-14 pb-3.5">
           <DialogTitle>{titulo}</DialogTitle>
           {descricao ? (
             <DialogDescription>{descricao}</DialogDescription>
           ) : null}
         </DialogHeader>
-        {/* pt-1: o contorno de foco (2px com folga de 2px) do primeiro campo
-            nao e cortado pela rolagem do corpo. */}
-        <div className="cz-scroll min-h-0 flex-auto overflow-y-auto px-5 pt-1 pb-5">
+        {/* Uma linha separa o cabecalho do corpo (01/12/2026); o pt-5 tambem
+            deixa o contorno de foco do primeiro campo sem corte. */}
+        <div className="cz-scroll min-h-0 flex-auto overflow-y-auto px-5 pt-5 pb-5">
           {children}
         </div>
         {aviso || erro ? (
@@ -622,7 +630,7 @@ export function PreviaDeReais({ texto, id }: { texto: string; id?: string }) {
   return (
     <p id={id} aria-live="polite" className="text-xs text-text-secondary">
       Será salvo como{" "}
-      <span className="cz-num text-text-strong">
+      <span className="text-text-strong cz-num">
         {formatarCentavos(centavos)}
       </span>
     </p>
