@@ -349,13 +349,15 @@ type FaseNaFaixa = "antes" | "atual" | "depois";
 
 /**
  * A faixa das etapas da jornada no detalhe do lead (pedido do dono em
- * 01/12/2026, no desenho do negocio do Bitrix24): segmentos ligados na
- * ordem da jornada, a atual cheia (o par de cor do chip, com borda), as de
- * antes mais claras, as de depois neutras, e a de papel perdido separada a
- * direita. Cada etapa e icone, nome e cor (3 camadas). Tocar numa etapa
- * segue as MESMAS regras do seletor: quem chama passa o escolher do
- * useMudarEtapaDoLead. Sem permissao, tudo visivel, desabilitado e com a
- * dica. Sem hook: o teste acha o onClick na arvore.
+ * 01/12/2026, no desenho do negocio do Bitrix24; refeita no mesmo dia: "melhore
+ * essa parte das colunas"): uma barra de progresso. Cada etapa tem a sua
+ * barra; da primeira ate a atual elas pintam na cor da atual (como o Bitrix),
+ * as de depois ficam cinza. A atual tem o fundo do chip e o nome em negrito.
+ * O nome fica numa linha so; as colunas ficam iguais e a de nome comprido
+ * ganha o que o nome pede. A de papel perdido fica separada a direita. Cada etapa e icone, nome e cor (3
+ * camadas). Tocar numa etapa segue as MESMAS regras do seletor: quem chama
+ * passa o escolher do useMudarEtapaDoLead. Sem permissao, tudo visivel,
+ * desabilitado e com a dica. Sem hook: o teste acha o onClick na arvore.
  */
 export function FaixaDeEtapas({
   etapaAtual,
@@ -380,8 +382,17 @@ export function FaixaDeEtapas({
   const caminho = jornada.filter((def) => def.papel !== "perdido");
   const perdidas = jornada.filter((def) => def.papel === "perdido");
   const indiceAtual = caminho.findIndex((def) => def.chave === etapaAtual);
+  const atualNoCaminho = indiceAtual === -1 ? null : caminho[indiceAtual];
+  // A barra pinta ate a atual na cor dela (o progresso, como no Bitrix).
+  const corDoProgresso = atualNoCaminho
+    ? STATUS_TONE_VARS[definicaoDaEtapa(atualNoCaminho).tone].marker
+    : null;
 
-  const segmento = (def: EtapaDaJornada, fase: FaseNaFaixa) => {
+  const segmento = (
+    def: EtapaDaJornada,
+    fase: FaseNaFaixa,
+    corDaBarra: string | null,
+  ) => {
     const definicao = definicaoDaEtapa(def);
     const tone = STATUS_TONE_VARS[definicao.tone];
     const Icone = definicao.icon;
@@ -405,42 +416,37 @@ export function FaixaDeEtapas({
           }
         }}
         className={cn(
-          "flex min-h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-center text-[13px] leading-tight font-medium @max-[880px]/lead:flex-col @max-[880px]/lead:gap-0.5 @max-[880px]/lead:px-1.5 outline-none cz-transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid disabled:cursor-not-allowed",
-          atual && "font-bold",
-          fase === "antes" && "text-foreground",
+          "flex min-h-10 w-full min-w-0 flex-col justify-center gap-1.5 rounded-md px-2 pt-1.5 pb-1 text-left text-[13px] leading-tight outline-none cz-transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid disabled:cursor-not-allowed",
+          atual ? "font-bold" : "font-medium",
+          fase === "antes" && "text-foreground enabled:hover:bg-surface-4",
           fase === "depois" &&
-            "bg-surface-4 text-text-secondary enabled:hover:text-text-strong",
+            "text-text-secondary enabled:hover:bg-surface-4 enabled:hover:text-text-strong",
         )}
         style={
-          atual
-            ? {
-                color: tone.text,
-                backgroundColor: tone.bg,
-                boxShadow: `inset 0 0 0 2px ${tone.marker}`,
-              }
-            : fase === "antes"
-              ? {
-                  backgroundColor: `color-mix(in oklab, ${tone.bg} 55%, var(--card))`,
-                }
-              : undefined
+          atual ? { color: tone.text, backgroundColor: tone.bg } : undefined
         }
       >
-        {Icone ? (
-          <Icone
-            className="size-[15px] shrink-0"
-            style={{ color: tone.text }}
-            aria-hidden
-          />
-        ) : null}
-        {/* No painel estreito o icone sobe e o nome quebra entre palavras,
-            nunca no meio delas nem cortado. */}
-        <span className="min-w-0">{definicao.label}</span>
-        {regua ? (
-          <>
-            <Workflow className="size-3 shrink-0" aria-hidden />
-            <span className="sr-only">, com régua de follow-up</span>
-          </>
-        ) : null}
+        <span
+          aria-hidden
+          className="h-1.5 w-full rounded-full"
+          style={{ backgroundColor: corDaBarra ?? "var(--surface-5)" }}
+        />
+        <span className="flex min-w-0 items-center gap-1.5">
+          {Icone ? (
+            <Icone
+              className="size-[15px] shrink-0"
+              style={{ color: tone.text }}
+              aria-hidden
+            />
+          ) : null}
+          <span className="whitespace-nowrap">{definicao.label}</span>
+          {regua ? (
+            <>
+              <Workflow className="size-3 shrink-0" aria-hidden />
+              <span className="sr-only">, com régua de follow-up</span>
+            </>
+          ) : null}
+        </span>
       </button>
     );
     return podeEditar ? (
@@ -456,26 +462,36 @@ export function FaixaDeEtapas({
     <div
       role="group"
       aria-label="Etapa do lead"
-      className="flex cz-scroll gap-3 overflow-x-auto"
+      className="flex cz-scroll gap-4 overflow-x-auto"
     >
-      {/* Colunas iguais de no minimo 96px: o nome corta antes de a faixa
-          rolar de lado. */}
-      <div className="grid flex-1 auto-cols-[minmax(96px,1fr)] grid-flow-col gap-0.5">
-        {caminho.map((def, indice) =>
-          segmento(
-            def,
+      {/* Colunas iguais, e a de nome comprido ganha o que o nome pede: o
+          nome nunca corta enquanto cabe; quando nao cabe, a faixa rola de
+          lado (celular ou nome muito comprido). */}
+      <div className="grid flex-1 auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-1">
+        {caminho.map((def, indice) => {
+          const fase: FaseNaFaixa =
             indiceAtual === -1 || indice > indiceAtual
               ? "depois"
               : indice === indiceAtual
                 ? "atual"
-                : "antes",
-          ),
-        )}
+                : "antes";
+          return segmento(
+            def,
+            fase,
+            fase === "depois" ? null : corDoProgresso,
+          );
+        })}
       </div>
       {perdidas.length > 0 ? (
-        <div className="grid shrink-0 auto-cols-[minmax(96px,auto)] grid-flow-col gap-0.5">
+        <div className="grid shrink-0 auto-cols-max grid-flow-col gap-1">
           {perdidas.map((def) =>
-            segmento(def, def.chave === etapaAtual ? "atual" : "depois"),
+            def.chave === etapaAtual
+              ? segmento(
+                  def,
+                  "atual",
+                  STATUS_TONE_VARS[definicaoDaEtapa(def).tone].marker,
+                )
+              : segmento(def, "depois", null),
           )}
         </div>
       ) : null}

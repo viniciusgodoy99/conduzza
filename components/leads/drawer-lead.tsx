@@ -342,14 +342,15 @@ export function DrawerLead({
 
   return (
     // Painel que desliza da direita (pedido do dono de 01/12/2026, como o
-    // do Bitrix): arredondado do lado de dentro, cerca de 45% da largura.
-    // As duas colunas aparecem quando o painel tem espaco (container
-    // /lead); estreito, empilham e o corpo inteiro rola.
+    // do Bitrix): arredondado do lado de dentro e solto do topo, cerca de
+    // 60% da largura (era 45%; o dono pediu "mais pra esquerda") e nunca
+    // menos de 880px, onde as duas colunas cabem (container /lead).
+    // Estreito, as colunas empilham e o corpo inteiro rola.
     <Sheet open={lead !== null} onOpenChange={(a) => (!a ? onFechar() : null)}>
       <SheetContent
         side="right"
         aria-describedby={undefined}
-        className="@container/lead flex flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:max-sm:rounded-none data-[side=right]:sm:w-[max(45vw,680px)] data-[side=right]:sm:max-w-full"
+        className="@container/lead flex flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:max-sm:rounded-none data-[side=right]:sm:top-4 data-[side=right]:sm:h-auto data-[side=right]:sm:w-[max(60vw,880px)] data-[side=right]:sm:max-w-full data-[side=right]:sm:rounded-bl-none"
       >
         {lead ? (
           <>

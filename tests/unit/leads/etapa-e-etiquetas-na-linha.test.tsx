@@ -833,16 +833,26 @@ describe("gaveta do lead", () => {
     expect(html).not.toContain("Mudar etapa de Maria Lima");
   });
 
-  it("a atual é marcada (aria-current) e cheia; as de antes mais claras; as de depois neutras", () => {
+  it("a atual é marcada (aria-current) e cheia; a barra pinta até ela na cor dela; as de depois cinza", () => {
     const html = gaveta(lead({ funnel_stage: "em_contato" }));
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
     const atual = segmentoPeloNome(html, "Em contato");
     expect(atual).toContain('aria-current="step"');
-    expect(atual).toContain("box-shadow:inset 0 0 0 2px var(--info)");
     expect(atual).toContain("color:var(--info-text)");
-    expect(segmentoPeloNome(html, "Novo")).toContain("color-mix(");
-    expect(segmentoPeloNome(html, "Avaliação")).toContain("bg-surface-4");
-    expect(segmentoPeloNome(html, "Não fechou")).toContain("bg-surface-4");
+    expect(atual).toContain("background-color:var(--info-bg)");
+    expect(atual).toContain("background-color:var(--info)");
+    // A de antes pinta a barra na cor da atual (o progresso).
+    expect(segmentoPeloNome(html, "Novo")).toContain(
+      "background-color:var(--info)",
+    );
+    for (const depois of ["Avaliação", "Não fechou"]) {
+      expect(segmentoPeloNome(html, depois)).toContain(
+        "background-color:var(--surface-5)",
+      );
+      expect(segmentoPeloNome(html, depois)).not.toContain("var(--info)");
+    }
+    // O nome numa linha so, sem cortar.
+    expect(atual).toContain('class="whitespace-nowrap"');
     // Icone, nome e cor em cada uma; a regua, sem depender de cor.
     expect(atual).toContain("lucide-message-square-text");
     expect(segmentoPeloNome(html, "Avaliação")).toContain(
