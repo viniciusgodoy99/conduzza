@@ -6623,6 +6623,10 @@ export type Database = {
         }
         Returns: string
       }
+      entrar_na_clinica_pelo_painel: {
+        Args: { p_clinic_id: string }
+        Returns: undefined
+      }
       equipe_da_clinica_no_painel: {
         Args: { p_clinic_id: string }
         Returns: Json

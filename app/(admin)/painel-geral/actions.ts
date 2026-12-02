@@ -1,10 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
 import {
   agenteDaClinicaSchema,
   contaDaClinicaSchema,
+  entrarNaClinicaSchema,
   escreverNotaSchema,
   excluirNotaSchema,
   interruptorGeralSchema,
@@ -13,7 +16,10 @@ import {
   tetoDaIaSchema,
   TEXTOS_DO_PAINEL,
 } from "@/components/painel-geral/painel-geral";
-import { getSessionContext } from "@/lib/auth/active-clinic";
+import {
+  ACTIVE_CLINIC_COOKIE,
+  getSessionContext,
+} from "@/lib/auth/active-clinic";
 import { log } from "@/lib/log";
 import { createClient } from "@/lib/supabase/server";
 
@@ -274,6 +280,42 @@ export async function definirAgenteDaClinicaAction(
   // aparece e some com o estado.
   revalidatePath("/configuracoes");
   return { ok: true };
+}
+
+/**
+ * O super admin entra na clinica (pedido do dono de 02/12/2026): o banco da
+ * a conta um vinculo de administrador ativo (entrar_na_clinica_pelo_painel,
+ * migration 20261202110000), a clinica vira a ativa e a pessoa vai para o
+ * Inicio dela. Na volta, o item "Painel geral" do menu da clinica.
+ */
+export async function entrarNaClinicaAction(
+  entrada: unknown,
+): Promise<ResultadoDoPainel> {
+  const recusa = await guarda();
+  if (recusa) {
+    return { ok: false, error: recusa.error };
+  }
+  const parsed = entrarNaClinicaSchema.safeParse(entrada);
+  if (!parsed.success) {
+    return { ok: false, error: TEXTOS_DO_PAINEL.dadosInvalidos };
+  }
+  const { clinicId } = parsed.data;
+  const supabase: Supabase = await createClient();
+  const { error } = await supabase.rpc("entrar_na_clinica_pelo_painel", {
+    p_clinic_id: clinicId,
+  });
+  if (error) {
+    return falhou(clinicId, "entrar", error, TEXTOS_DO_PAINEL.naoEntrou);
+  }
+  // As mesmas opcoes do cookie da escolha de clinica (app/(auth)/actions.ts).
+  const cookieStore = await cookies();
+  cookieStore.set(ACTIVE_CLINIC_COOKIE, clinicId, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 90,
+  });
+  redirect("/inicio");
 }
 
 /**

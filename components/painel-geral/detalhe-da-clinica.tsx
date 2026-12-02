@@ -16,6 +16,7 @@ import type { ContextoDaIa } from "@/components/agente/whatsapp/agente-de-ia";
 import { AgenteDaClinica } from "@/components/painel-geral/agente-da-clinica";
 import { CartoesDoAgenteNoPainel } from "@/components/painel-geral/cartoes-do-agente-no-painel";
 import { ContaDaClinica } from "@/components/painel-geral/conta-da-clinica";
+import { EntrarNaClinica } from "@/components/painel-geral/entrar-na-clinica";
 import { EquipeDaClinica } from "@/components/painel-geral/equipe-da-clinica";
 import { GastoDaIa } from "@/components/painel-geral/gasto-da-ia";
 import { HistoricoDaConta } from "@/components/painel-geral/historico-da-conta";
@@ -217,7 +218,9 @@ export function DetalheDaClinica({
         eyebrow={TEXTOS_DO_PAINEL.titulo}
         title={clinica.nome}
         description={`Criada em ${dataNaClinica(clinica.criadaEm, clinica.fuso)}. Fuso da clínica: ${clinica.fuso}.`}
-      />
+      >
+        <EntrarNaClinica clinicId={clinica.id} />
+      </PageHeader>
       <AvisoCelular />
 
       {/* Quatro por linha a partir de 1024px e cinco a partir de 1280px: o

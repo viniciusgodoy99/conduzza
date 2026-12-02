@@ -703,6 +703,10 @@ export const TEXTOS_DO_PAINEL = {
   agenteDeTesteRecusado:
     "Esta clínica é de teste automático e não muda pelo painel.",
   naoMudouOAgente: "Não foi possível mudar o agente. Tente de novo.",
+  // O super admin entra na clinica (02/12/2026)
+  entrarNaClinica: "Entrar na clínica",
+  entrando: "Entrando...",
+  naoEntrou: "Não foi possível entrar na clínica. Tente de novo.",
   // A tela mostrava um estado que nao e mais o de agora (outra aba, outra
   // pessoa da equipe Conduzza, a revogacao de um requisito): o banco recusa
   // (P0001 agente_mudou) e nada muda.
@@ -1616,6 +1620,9 @@ export const agenteDaClinicaSchema = z
 export const interruptorGeralSchema = z
   .object({ ligado: z.boolean() })
   .strict();
+
+/** O super admin entra na clinica (02/12/2026). */
+export const entrarNaClinicaSchema = z.object({ clinicId: z.uuid() }).strict();
 
 // ---------------------------------------------------------------------------
 // Notas internas da equipe Conduzza (segunda leva, escolha (6) do dono)

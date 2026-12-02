@@ -5485,3 +5485,12 @@ Uma função nova, só de leitura; nenhuma tabela muda e `painel_cs_das_clinicas
 | `mensagens_da_equipe_no_painel()` | `SECURITY DEFINER`, `stable`. Por clínica (sem as `e_de_teste`), nos últimos 30 dias, as mensagens de saída com `author = 'usuario'`: `pelo_sistema` (sem `pelo_celular` e sem nota interna) e `pelo_whatsapp` (`pelo_celular`). Só contagens. Mesma guarda do painel (super admin, service role e SQL editor; os outros, 42501). Clínica a clínica pelo índice `message_clinic_created_idx`. |
 
 Ensaio na produção (transação desfeita): 90 ms para criar e 110 ms para ler as 4 clínicas reais; usuário comum e anônimo recusados com 42501. Rollback: `drop function if exists public.mensagens_da_equipe_no_painel();`.
+
+## 56. O super admin entra na clínica (pedido do dono de 02/12/2026; migration `20261202110000_super_admin_entra_na_clinica.sql`, aplicada em 02/12/2026 com o ok do dono, 252 ms)
+
+| Função | O que é |
+|---|---|
+| `entrar_na_clinica_pelo_painel(clínica)` | `SECURITY DEFINER`. Só super admin (42501). Dá à própria conta um vínculo `admin` ativo na clínica (cria, ou reativa o que a clínica tinha tirado); já administrador ativo, nada muda. Trilha `entrou_pelo_painel`. 22004 sem clínica; P0002 clínica que não existe. |
+| `impedir_vinculo_de_super_admin`, `proteger_papel_admin`, `impedir_auto_aprovacao` | Ganham a mesma exceção (trecho `[entrada pelo painel]`): a linha é da conta de quem chama, quem chama é super admin e a marca de transação `conduzza.entrada_pelo_painel` está ligada, o que só a função acima faz. Fora disso, iguais. |
+
+Ensaio na produção (transação desfeita): 67 ms; entra, repete sem erro, reentra depois de inativo, vê os contatos da clínica pela RLS; conta comum e anônimo recusados (42501), também com a marca ligada à mão (a RLS de `clinic_member` barra); sem a marca, o vínculo de super admin continua barrado (CZSA1).
