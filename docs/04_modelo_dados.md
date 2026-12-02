@@ -5476,7 +5476,7 @@ Mesma assinatura (`create or replace` a partir do corpo da 51; os trechos novos 
 
 O prompt não passa pelo filtro do CFM ao salvar (ele descreve as proibições, e o filtro o barraria); as travas continuam no filtro de saída, em cada resposta.
 
-## 55. Mensagens da equipe no Painel geral (pedido do dono de 02/12/2026; migration `20261202100000_mensagens_da_equipe_no_painel.sql`)
+## 55. Mensagens da equipe no Painel geral (pedido do dono de 02/12/2026; migration `20261202100000_mensagens_da_equipe_no_painel.sql`, aplicada em 02/12/2026 com o ok do dono, 237 ms)
 
 Uma função nova, só de leitura; nenhuma tabela muda e `painel_cs_das_clinicas` fica como está. Arquitetura no `docs/03`, seção 45.
 
