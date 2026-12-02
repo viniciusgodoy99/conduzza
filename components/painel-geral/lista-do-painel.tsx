@@ -18,7 +18,6 @@ import {
   BotaoExportarPainel,
   useExportacaoDoPainel,
 } from "@/components/painel-geral/exportar-painel";
-import { ImplantacaoNaLinha } from "@/components/painel-geral/implantacao-da-clinica";
 import {
   contagemDaEquipe,
   contagemNoPainel,
@@ -91,8 +90,9 @@ import { cn } from "@/lib/utils";
 // cada sinal de alerta aceso, em 3 camadas), a coluna IA no mes (o gasto do
 // mes com a precisao real, as chamadas e o teto por dia; sem agente e sem
 // gasto, "Sem uso de IA"), Leads e Conversas em colunas proprias com a
-// tendencia contra os 30 dias anteriores, a Implantacao ("N de 6 passos",
-// com os passos na dica), a data da ultima nota interna embaixo do nome, o
+// tendencia contra os 30 dias anteriores, as mensagens da equipe pelo
+// sistema e pelo WhatsApp (02/12/2026, no lugar da Implantacao), a data da
+// ultima nota interna embaixo do nome, o
 // filtro de saude, o "Exportar" e a ordem por coluna (clique no cabecalho,
 // com aria-sort).
 //
@@ -377,7 +377,11 @@ function TabelaDoPainel({
           {ordenavel("ia", "IA no mês")}
           {ordenavel("leads", "Leads em 30 dias")}
           {ordenavel("conversas", "Conversas em 30 dias")}
-          {ordenavel("implantacao", "Implantação")}
+          {ordenavel(
+            "mensagens",
+            "Mensagens da equipe",
+            TEXTOS_DO_PAINEL.mensagensDaEquipeAjuda,
+          )}
           <TableHead scope="col">Conta</TableHead>
         </TableRow>
       </TableHeader>
@@ -496,7 +500,7 @@ function LinhaDaClinica({
         />
       </TableCell>
       <TableCell className="py-2">
-        <ImplantacaoNaLinha clinica={clinica} />
+        <MensagensNaLinha mensagens={clinica.mensagensDaEquipe} />
       </TableCell>
       <TableCell className="py-2">
         <div className="grid justify-items-start gap-1">
@@ -564,6 +568,29 @@ function MovimentoNaLinha({
         </span>
       </span>
       <TendenciaNaLinha tendencia={tendencia} />
+    </div>
+  );
+}
+
+/** "1 pelo sistema" e "2.791 pelo WhatsApp" (a equipe, em 30 dias). */
+function MensagensNaLinha({
+  mensagens,
+}: {
+  mensagens: ClinicaNoPainel["mensagensDaEquipe"];
+}) {
+  if (!mensagens) {
+    return <span className="text-text-secondary">Não carregou</span>;
+  }
+  return (
+    <div className="grid gap-0.5 whitespace-nowrap">
+      <span>
+        <span className="cz-num">{contagemNoPainel(mensagens.sistema)}</span>{" "}
+        <span className="text-text-secondary">pelo sistema</span>
+      </span>
+      <span>
+        <span className="cz-num">{contagemNoPainel(mensagens.whatsapp)}</span>{" "}
+        <span className="text-text-secondary">pelo WhatsApp</span>
+      </span>
     </div>
   );
 }

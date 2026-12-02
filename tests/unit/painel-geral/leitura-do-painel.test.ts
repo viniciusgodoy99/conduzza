@@ -317,6 +317,7 @@ describe("lerPainelDoBanco (painel_cs_das_clinicas)", () => {
           },
         },
         ultimaNotaEm: "2026-10-24T12:00:00+00:00",
+        mensagensDaEquipe: null,
       },
     ]);
   });
@@ -1179,7 +1180,7 @@ function clienteFalso(resposta: { data: unknown; error: unknown }) {
 }
 
 describe("leituras com a sessão", () => {
-  it("o painel é uma RPC só, a nova, sem parâmetro (sem as clínicas de teste automático)", async () => {
+  it("o painel e as mensagens da equipe, duas RPCs sem parâmetro (sem as clínicas de teste automático)", async () => {
     const { cliente, chamadas, consultas } = clienteFalso({
       data: painelDoBanco(),
       error: null,
@@ -1188,10 +1189,44 @@ describe("leituras com a sessão", () => {
     expect(painel.clinicas).toHaveLength(1);
     expect(chamadas).toEqual([
       { nome: "painel_cs_das_clinicas", args: undefined },
+      { nome: "mensagens_da_equipe_no_painel", args: undefined },
     ]);
     // painel_geral_das_clinicas sai numa limpeza depois: ninguem a le.
     expect(JSON.stringify(chamadas)).not.toContain("painel_geral_das_clinicas");
     expect(consultas).toEqual([]);
+  });
+
+  it("as mensagens da equipe entram na clínica pelo id; a leitura que falha deixa nulo, sem derrubar o painel", async () => {
+    const painel = painelDoBanco();
+    const id = lerPainelDoBanco(painel).clinicas[0]!.id;
+    const cliente = (mensagens: { data: unknown; error: unknown }) =>
+      ({
+        rpc: async (nome: string) =>
+          nome === "painel_cs_das_clinicas"
+            ? { data: painel, error: null }
+            : mensagens,
+      }) as never;
+    const lido = await fetchPainelGeral(
+      cliente({
+        data: [{ clinic_id: id, pelo_sistema: 1, pelo_whatsapp: 2791 }],
+        error: null,
+      }),
+    );
+    expect(lido.clinicas[0]?.mensagensDaEquipe).toEqual({
+      sistema: 1,
+      whatsapp: 2791,
+    });
+    for (const falha of [
+      { data: null, error: { code: "PGRST202" } },
+      {
+        data: [{ clinic_id: id, pelo_sistema: -1, pelo_whatsapp: 0 }],
+        error: null,
+      },
+    ]) {
+      const semMensagens = await fetchPainelGeral(cliente(falha));
+      expect(semMensagens.clinicas).toHaveLength(1);
+      expect(semMensagens.clinicas[0]?.mensagensDaEquipe).toBeNull();
+    }
   });
 
   it("erro do banco (42501 para quem não é super admin): lança", async () => {

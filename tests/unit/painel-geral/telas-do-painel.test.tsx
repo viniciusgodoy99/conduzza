@@ -140,6 +140,7 @@ function clinica(campos: Partial<ClinicaNoPainel> = {}): ClinicaNoPainel {
       },
     },
     ultimaNotaEm: null,
+    mensagensDaEquipe: null,
     ...campos,
   };
 }
@@ -378,17 +379,19 @@ describe("lista do painel", () => {
       "IA no mês",
       "Leads em 30 dias",
       "Conversas em 30 dias",
-      "Implantação",
+      "Mensagens da equipe",
       "Conta",
     ].map((coluna) => cabecalho.indexOf(`>${escapado(coluna)}<`));
     expect(colunas.every((indice) => indice > -1)).toBe(true);
     expect([...colunas].sort((a, b) => a - b)).toEqual(colunas);
     // Seis ordenam (botao de 40px); sem clique, o ultimo acesso mais recente
-    // primeiro. O setimo botao e a dica do "Último acesso" (a ultima
-    // atividade, decisao do dono de 26/10/2026).
+    // primeiro. Os outros dois botoes sao as dicas do "Último acesso" (a
+    // ultima atividade, decisao do dono de 26/10/2026) e das "Mensagens da
+    // equipe" (o que conta, 02/12/2026).
     expect(cabecalho.match(/aria-sort=/g)).toHaveLength(6);
-    expect(cabecalho.match(/<button/g)).toHaveLength(7);
+    expect(cabecalho.match(/<button/g)).toHaveLength(8);
     expect(cabecalho).toContain('aria-label="Sobre Último acesso"');
+    expect(cabecalho).toContain('aria-label="Sobre Mensagens da equipe"');
     expect(cabecalho).toContain('aria-sort="descending"');
     expect(cabecalho.match(/aria-sort="none"/g)).toHaveLength(5);
     const ultimoAcesso = cabecalho.slice(
@@ -1572,16 +1575,25 @@ describe("segunda leva da lista (pedido do dono de 26/10/2026)", () => {
     expect(celula(bela, 9)).toContain(">Estável<");
   });
 
-  it("a implantação: N de 6 passos, que leva ao cartão do detalhe; a data da última nota embaixo do nome", () => {
-    const saida = html(<ListaDoPainel clinicas={LISTA} agoraIso={AGORA} />);
-    const aurora = celula(linhaDa(saida, ID_A), 10);
-    expect(aurora).toContain(`href="/painel-geral/${ID_A}#implantacao"`);
-    expect(aurora).toContain(">3 de 6 passos<");
-    expect(aurora).toContain(
-      `aria-label="${escapado("3 de 6 passos da implantação da Clínica Aurora")}"`,
+  // 02/12/2026: a coluna Implantacao saiu; no lugar, as mensagens da equipe.
+  it("as mensagens da equipe pelo sistema e pelo WhatsApp (sem leitura, o aviso); a data da última nota embaixo do nome", () => {
+    const saida = html(
+      <ListaDoPainel
+        clinicas={LISTA.map((c) =>
+          c.id === ID_A
+            ? { ...c, mensagensDaEquipe: { sistema: 1, whatsapp: 2791 } }
+            : c,
+        )}
+        agoraIso={AGORA}
+      />,
     );
-    expect(aurora).toContain("min-h-10");
-    expect(celula(linhaDa(saida, ID_B), 10)).toContain(">0 de 6 passos<");
+    expect(saida).not.toContain("Implantação");
+    const aurora = celula(linhaDa(saida, ID_A), 10);
+    expect(aurora).toContain(">1</span>");
+    expect(aurora).toContain("pelo sistema");
+    expect(aurora).toContain(">2.791</span>");
+    expect(aurora).toContain("pelo WhatsApp");
+    expect(celula(linhaDa(saida, ID_B), 10)).toContain("Não carregou");
 
     expect(celula(linhaDa(saida, ID_B), 1)).toContain(
       "Última nota em 22/10/2026",
@@ -1615,14 +1627,23 @@ describe("segunda leva da lista (pedido do dono de 26/10/2026)", () => {
     expect(cabecalho.match(/aria-sort="none"/g)).toHaveLength(5);
     expect(cabecalho).toContain("lucide-arrow-down");
 
-    navegacao.busca = "ordem=implantacao";
-    const porImplantacao = html(
-      <ListaDoPainel clinicas={LISTA} agoraIso={AGORA} />,
+    navegacao.busca = "ordem=mensagens";
+    const porMensagens = html(
+      <ListaDoPainel
+        clinicas={LISTA.map((c) => ({
+          ...c,
+          mensagensDaEquipe:
+            c.id === ID_A
+              ? { sistema: 40, whatsapp: 1 }
+              : { sistema: 0, whatsapp: 9 },
+        }))}
+        agoraIso={AGORA}
+      />,
     );
-    // Sem sentido na URL: o do primeiro clique (quem fez menos primeiro).
-    expect(porImplantacao).toContain('aria-sort="ascending"');
-    expect(porImplantacao.indexOf(escapado("Odonto Árvore"))).toBeLessThan(
-      porImplantacao.indexOf(escapado("Clínica Aurora")),
+    // Sem sentido na URL: o do primeiro clique (quem menos usa o sistema).
+    expect(porMensagens).toContain('aria-sort="ascending"');
+    expect(porMensagens.indexOf(escapado("Odonto Árvore"))).toBeLessThan(
+      porMensagens.indexOf(escapado("Clínica Aurora")),
     );
   });
 

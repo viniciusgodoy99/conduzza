@@ -6975,6 +6975,14 @@ export type Database = {
         }
         Returns: Json
       }
+      mensagens_da_equipe_no_painel: {
+        Args: never
+        Returns: {
+          clinic_id: string
+          pelo_sistema: number
+          pelo_whatsapp: number
+        }[]
+      }
       metricas_da_espera: {
         Args: { p_clinic_id: string }
         Returns: {

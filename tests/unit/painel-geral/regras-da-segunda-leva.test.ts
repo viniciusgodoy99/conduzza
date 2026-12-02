@@ -151,6 +151,7 @@ function clinica(campos: Partial<ClinicaNoPainel> = {}): ClinicaNoPainel {
       },
     },
     ultimaNotaEm: null,
+    mensagensDaEquipe: null,
     ...campos,
   };
 }
@@ -516,10 +517,14 @@ describe("filtro de saúde e ordem por coluna", () => {
     expect(lerOrdemDaLista(params({ ordem: "saude", sentido: "asc" }))).toEqual(
       { coluna: "saude", sentido: "asc" },
     );
-    expect(lerOrdemDaLista(params({ ordem: "implantacao" }))).toEqual({
-      coluna: "implantacao",
+    expect(lerOrdemDaLista(params({ ordem: "mensagens" }))).toEqual({
+      coluna: "mensagens",
       sentido: "asc",
     });
+    // A Implantacao saiu da lista (02/12/2026): o link velho cai na padrao.
+    expect(lerOrdemDaLista(params({ ordem: "implantacao" }))).toEqual(
+      ORDEM_PADRAO,
+    );
     expect(lerOrdemDaLista(params({ ordem: "nome", sentido: "asc" }))).toEqual(
       ORDEM_PADRAO,
     );
@@ -539,7 +544,7 @@ describe("filtro de saúde e ordem por coluna", () => {
       ia: "desc",
       leads: "desc",
       conversas: "desc",
-      implantacao: "asc",
+      mensagens: "asc",
     });
     expect(proximaOrdem(ORDEM_PADRAO, "saude")).toEqual({
       coluna: "saude",
@@ -586,11 +591,31 @@ describe("filtro de saúde e ordem por coluna", () => {
       "Estética Bela",
       "Clínica Zélia",
     ]);
-    expect(ordem({ coluna: "implantacao", sentido: "asc" })).toEqual([
-      "Odonto Árvore",
-      "Estética Bela",
-      "Clínica Zélia",
-    ]);
+    // Mensagens: quem menos usa o sistema primeiro; no empate, mais pelo
+    // WhatsApp primeiro.
+    const comMensagens = [
+      clinica({
+        id: ID_A,
+        nome: "Usa o sistema",
+        mensagensDaEquipe: { sistema: 40, whatsapp: 5 },
+      }),
+      clinica({
+        id: ID_B,
+        nome: "Parada",
+        mensagensDaEquipe: { sistema: 0, whatsapp: 2 },
+      }),
+      clinica({
+        id: ID_C,
+        nome: "Só WhatsApp",
+        mensagensDaEquipe: { sistema: 0, whatsapp: 300 },
+      }),
+    ];
+    expect(
+      ordenarClinicas(comMensagens, {
+        coluna: "mensagens",
+        sentido: "asc",
+      }).map((c) => c.nome),
+    ).toEqual(["Só WhatsApp", "Parada", "Usa o sistema"]);
     // A lista recebida nao muda (copia).
     expect(lista.map((c) => c.nome)).toEqual([
       "Clínica Zélia",

@@ -1,7 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import {
-  BadgeX,
   CircleAlert,
   CircleCheck,
   CircleDashed,
@@ -23,12 +22,6 @@ import {
   WHATSAPP_CONNECTION_STATUS,
   type StatusDefinition,
 } from "@/lib/design/status";
-import {
-  publicoDoBanco,
-  ROTULO_DO_MODO,
-  ROTULO_DO_PUBLICO,
-  type ModoDeOperacao,
-} from "@/lib/domain/agente/config";
 import { diaCivil, diasEntre, somarDias } from "@/lib/domain/horarios";
 import { ROTULO_DO_PAPEL } from "@/lib/domain/permissions";
 import {
@@ -43,8 +36,6 @@ import {
   type ImplantacaoNoPainel,
   type PassoNoPainel,
   type PessoaDaEquipe,
-  type RegistroDoRequisito,
-  type RequisitoConferido,
   type RequisitosDaProducao,
   type SaudeNoPainel,
   type SinalNoPainel,
@@ -204,15 +195,6 @@ export function usoDaClinica(
 ): UsoDaClinica {
   return clinica.emUso ? "em_uso" : "sem_uso";
 }
-
-/** Um requisito da producao na lista do cartao. */
-export type EstadoDoRequisito = "cumprido" | "falta" | "revogado";
-
-export const REQUISITO_STATUS: Record<EstadoDoRequisito, StatusDefinition> = {
-  cumprido: { label: "Cumprido", tone: "success", icon: CircleCheck },
-  falta: { label: "Falta", tone: "neutral", icon: CircleDashed },
-  revogado: { label: "Revogado", tone: "alert", icon: BadgeX },
-};
 
 /** O gasto das ultimas 24 horas contra o teto diario. */
 export type EstadoDoGasto = "sem_teto" | "dentro" | "perto" | "atingido";
@@ -688,7 +670,7 @@ export const TEXTOS_DO_PAINEL = {
   // Agente
   // Antes da migration da producao (o banco ainda nao tem os requisitos).
   dicaDaProducao:
-    "A produção ainda não está liberada. Antes dela vêm: a conversão só depois da aprovação, a escolha entre leads, pacientes ou os dois, a rodada paga de conferência do CFM, o contrato com a OpenAI e o aviso de assistente virtual para o paciente.",
+    "A produção ainda não está liberada nesta clínica. Recarregue a página.",
   dicaDaProducaoComRequisitos:
     "Produção: liga com uma versão publicada e um número ligado ao assistente.",
   dicaDaProducaoSoDeTeste: "Produção: ligue o agente em Teste antes.",
@@ -778,43 +760,9 @@ export const TEXTOS_DO_PAINEL = {
     "A clínica adiciona e conecta os números na aba WhatsApp de Configurações. Depois, ligue o número aqui.",
   conversaAbertaNoPainel:
     "O agente só começa neste número depois que a equipe da clínica assumir e resolver a conversa aberta no Atendimento.",
-  // Requisitos da producao (onda 2, item 11; contrato secoes 3.3 e 5.4)
-  requisitosTitulo: "Para liberar a produção",
-  requisitosIndisponiveis:
-    "A produção ainda não chegou ao banco. Quando chegar, a lista dos requisitos aparece aqui.",
+  // A Producao sem a leitura do minimo (versao publicada e numero ligado).
   requisitosSemLeitura:
     "Não foi possível carregar os requisitos da produção. Recarregue a página.",
-  registrar: "Registrar",
-  registrarDeNovo: "Registrar de novo",
-  registrando: "Registrando...",
-  revogar: "Revogar",
-  revogando: "Revogando...",
-  evidencia: "Evidência",
-  evidenciaApoio: "O que prova e onde está guardado. De 3 a 500 caracteres.",
-  evidenciaInvalida: "Escreva a evidência com 3 a 500 caracteres.",
-  valeParaTodas: "Vale para todas as clínicas.",
-  valeSoParaEsta: "Vale só para esta clínica.",
-  revogarTodasEfeito:
-    "Vale para todas as clínicas: as que estão em produção voltam para Teste, e as conversas delas com quem não é telefone da equipe voltam para a equipe da clínica.",
-  revogarDaClinicaEfeito:
-    "Sem este requisito, a produção não liga nesta clínica.",
-  // Revisao da onda 2: revogar o termo de uma clinica EM PRODUCAO tira a
-  // clinica da producao na hora (revogar_requisito_da_producao chama
-  // definir_agente_da_clinica para teste): a confirmacao diz o efeito real.
-  revogarDaClinicaEmProducaoEfeito:
-    "Esta clínica está em produção: sem este requisito, ela volta para Teste na hora, e as conversas dela com quem não é telefone da equipe voltam para a equipe da clínica, sem mensagem ao paciente.",
-  requisitoRegistrado: "Requisito registrado.",
-  requisitoRevogado: "Requisito revogado.",
-  naoRegistrou: "Não foi possível registrar o requisito. Tente de novo.",
-  naoRevogou: "Não foi possível revogar o requisito. Tente de novo.",
-  requisitoJaRevogado: "Este registro já foi revogado. Recarregue a página.",
-  requisitoNaoEncontrado: "Este registro não existe mais. Recarregue a página.",
-  // P11e: a rodada do CFM fica registrada com a versao do filtro e do
-  // modelo; mudar a versao depois so avisa, nao trava.
-  versoesParaAEvidencia: (filtro: string, modelo: string) =>
-    `Escreva na evidência a versão do filtro (${filtro}) e o modelo (${modelo}) da rodada.`,
-  versaoMudou:
-    "A versão do filtro ou do modelo mudou depois da rodada registrada. Confira e registre de novo, se for o caso. A produção não trava sozinha por isso.",
   // Segunda leva (26/10/2026): gasto de IA por clinica, saude e sinais,
   // implantacao, tendencia, notas, historico, exportar e ordenar.
   rodapeDoGastoDoMes: "No mês corrente de cada clínica.",
@@ -827,6 +775,9 @@ export const TEXTOS_DO_PAINEL = {
   sinaisDeAlerta: "Sinais de alerta",
   faixaDeSaude: "Saúde das clínicas",
   implantacaoTitulo: "Implantação",
+  // Mensagens da equipe (pedido do dono de 02/12/2026)
+  mensagensDaEquipeAjuda:
+    "Mensagens escritas por pessoas da equipe nos últimos 30 dias: no Atendimento do Conduzza ou direto no WhatsApp do número (celular ou WhatsApp Web). Não contam a IA nem as mensagens automáticas.",
   semBase: "Sem base",
   estavel: "Estável",
   // Notas internas da equipe Conduzza (escolha (6) do dono)
@@ -893,56 +844,6 @@ export const REQUISITOS_DO_BANCO = [
   "conversao_na_aprovacao",
 ] as const;
 
-/**
- * Registrados pela equipe Conduzza (o dono), com a evidencia. Os dois
- * ultimos entraram pela decisao P11d do dono.
- */
-export const REQUISITOS_DA_EQUIPE = [
-  "rodada_cfm",
-  "contrato_openai",
-  "aviso_assistente_virtual",
-  "termo_da_clinica",
-  "transcricao_com_nossa_chave",
-] as const;
-
-export type RequisitoDaEquipe = (typeof REQUISITOS_DA_EQUIPE)[number];
-
-/**
- * O efeito de revogar, como o dialogo de confirmacao diz: o que vale para
- * todas devolve para Teste as clinicas em producao; o que vale so para
- * esta clinica tira ESTA clinica da producao na hora, se ela estiver em
- * producao (revisao da onda 2), e senao so impede ligar a producao.
- */
-export function efeitoDeRevogar(entrada: {
-  valeParaTodas: boolean;
-  emProducao: boolean;
-}): string {
-  if (entrada.valeParaTodas) {
-    return TEXTOS_DO_PAINEL.revogarTodasEfeito;
-  }
-  return entrada.emProducao
-    ? TEXTOS_DO_PAINEL.revogarDaClinicaEmProducaoEfeito
-    : TEXTOS_DO_PAINEL.revogarDaClinicaEfeito;
-}
-
-export function ehRequisitoDaEquipe(chave: string): chave is RequisitoDaEquipe {
-  return (REQUISITOS_DA_EQUIPE as readonly string[]).includes(chave);
-}
-
-/**
- * Para quem vale o registro: o termo e por clinica (RIPD e termo da clinica
- * com a IA e a OpenAI como suboperadora); os outros valem para todas.
- */
-export const ESCOPO_DO_REQUISITO: Readonly<
-  Record<RequisitoDaEquipe, "clinica" | "todas">
-> = {
-  rodada_cfm: "todas",
-  contrato_openai: "todas",
-  aviso_assistente_virtual: "todas",
-  termo_da_clinica: "clinica",
-  transcricao_com_nossa_chave: "todas",
-};
-
 /** O nome de cada requisito na lista (linguagem da equipe Conduzza). */
 export const ROTULO_DO_REQUISITO: Readonly<Record<string, string>> = {
   agente_em_teste: "O agente passou pelo Teste",
@@ -973,97 +874,6 @@ export function rotuloDoRequisito(chave: string): string {
   return Object.hasOwn(ROTULO_DO_REQUISITO, chave)
     ? (ROTULO_DO_REQUISITO[chave] ?? "Outro requisito do banco")
     : "Outro requisito do banco";
-}
-
-/** Uma linha do cartao "Para liberar a produção". */
-export type LinhaDoRequisito = {
-  chave: string;
-  rotulo: string;
-  estado: EstadoDoRequisito;
-  /** O que o banco conferiu, em texto (nulo: nada a acrescentar). */
-  detalhe: string | null;
-  /** Da equipe Conduzza: registra (sem registro vivo) ou revoga. */
-  daEquipe: boolean;
-  /** O registro vivo que vale para esta clinica, se houver. */
-  vivo: RegistroDoRequisito | null;
-  /** O ultimo revogado (so quando nao ha vivo). */
-  revogado: RegistroDoRequisito | null;
-};
-
-const ROTULO_DO_ESTADO_DO_AGENTE: Readonly<Record<string, string>> = {
-  desligado: "Desligado",
-  teste: "Teste",
-  producao: "Produção",
-};
-
-/**
- * O que o banco conferiu, em texto de recepcao (so o que ajuda a cumprir o
- * que falta). Nulo: nada a acrescentar.
- */
-export function detalheDoRequisito(
-  conferido: RequisitoConferido,
-): string | null {
-  const { chave, conferido: viu } = conferido;
-  switch (chave) {
-    case "agente_em_teste":
-      return viu.estado && Object.hasOwn(ROTULO_DO_ESTADO_DO_AGENTE, viu.estado)
-        ? `Agora: ${ROTULO_DO_ESTADO_DO_AGENTE[viu.estado]}.`
-        : null;
-    case "versao_publicada":
-      return viu.versao !== null
-        ? `Versão ${viu.versao} publicada.`
-        : "Nenhuma versão publicada ainda.";
-    case "publico_escolhido": {
-      const publico = publicoDoBanco(viu.publico);
-      return publico
-        ? `${ROTULO_DO_PUBLICO[publico]}.`
-        : "Ainda não escolhido na versão publicada.";
-    }
-    case "horario_suportado":
-      return viu.modo && Object.hasOwn(ROTULO_DO_MODO, viu.modo)
-        ? `${ROTULO_DO_MODO[viu.modo as ModoDeOperacao]}.`
-        : null;
-    case "numero_conectado":
-      return viu.conectados === null
-        ? null
-        : viu.conectados === 0
-          ? "Nenhum número ligado e conectado."
-          : viu.conectados === 1
-            ? "1 número ligado e conectado."
-            : `${viu.conectados} números ligados e conectados.`;
-    default:
-      return null;
-  }
-}
-
-/**
- * As linhas do cartao, na ordem do banco: cumprido pelo que o banco diz
- * (ok); sem o ok, "Revogado" quando o registro da equipe que valia foi
- * revogado e nao ha outro vivo, e "Falta" no resto.
- */
-export function linhasDosRequisitos(
-  requisitos: Extract<RequisitosDaProducao, { estado: "lido" }>,
-): LinhaDoRequisito[] {
-  return requisitos.conferidos.map((conferido) => {
-    const registro = conferido.registro;
-    const vivo = registro && !registro.revogado ? registro : null;
-    const revogado = registro && registro.revogado ? registro : null;
-    const estado: EstadoDoRequisito = conferido.ok
-      ? "cumprido"
-      : revogado !== null
-        ? "revogado"
-        : "falta";
-    return {
-      chave: conferido.chave,
-      rotulo: rotuloDoRequisito(conferido.chave),
-      estado,
-      detalhe: detalheDoRequisito(conferido),
-      daEquipe:
-        conferido.origem === "equipe" && ehRequisitoDaEquipe(conferido.chave),
-      vivo,
-      revogado,
-    };
-  });
 }
 
 /**
@@ -1102,30 +912,6 @@ export function publicoDosRequisitos(
   return (
     requisitos.conferidos.find((r) => r.chave === "publico_escolhido")
       ?.conferido.publico ?? null
-  );
-}
-
-/**
- * P11e: a rodada do CFM registrada fala de outra versao do filtro ou do
- * modelo? A evidencia e texto livre; a tela pede para escrever as duas
- * versoes nela e confere se as de agora aparecem. So avisa (nunca trava).
- * Sem registro vivo da rodada: nada a avisar.
- */
-export function versaoMudouDepoisDaRodada(
-  linhas: readonly LinhaDoRequisito[],
-  versoes: { filtro: string; modelo: string } | null,
-): boolean {
-  if (versoes === null) {
-    return false;
-  }
-  const evidencia =
-    linhas.find((linha) => linha.chave === "rodada_cfm")?.vivo?.evidencia ??
-    null;
-  if (evidencia === null) {
-    return false;
-  }
-  return (
-    !evidencia.includes(versoes.filtro) || !evidencia.includes(versoes.modelo)
   );
 }
 
@@ -1570,7 +1356,7 @@ export function filtrosAtivos(filtros: FiltrosDoPainel): boolean {
 // ---------------------------------------------------------------------------
 
 export type ColunaDaOrdem =
-  "ultimo_acesso" | "saude" | "ia" | "leads" | "conversas" | "implantacao";
+  "ultimo_acesso" | "saude" | "ia" | "leads" | "conversas" | "mensagens";
 
 export type SentidoDaOrdem = "asc" | "desc";
 
@@ -1587,14 +1373,14 @@ const COLUNAS_DA_ORDEM: readonly ColunaDaOrdem[] = [
   "ia",
   "leads",
   "conversas",
-  "implantacao",
+  "mensagens",
 ];
 
 /**
  * O sentido do primeiro clique em cada coluna, o mais util para quem
  * acompanha: o acesso mais recente, a pior saude, o maior gasto, mais leads
- * e mais conversas primeiro; na implantacao, quem fez menos passos primeiro
- * (quem precisa de ajuda).
+ * e mais conversas primeiro; nas mensagens, quem menos usa o sistema
+ * primeiro (quem precisa de ajuda).
  */
 export const PRIMEIRO_SENTIDO: Readonly<Record<ColunaDaOrdem, SentidoDaOrdem>> =
   {
@@ -1603,7 +1389,7 @@ export const PRIMEIRO_SENTIDO: Readonly<Record<ColunaDaOrdem, SentidoDaOrdem>> =
     ia: "desc",
     leads: "desc",
     conversas: "desc",
-    implantacao: "asc",
+    mensagens: "asc",
   };
 
 /** A ordem da URL; coluna ou sentido desconhecidos viram a padrao. */
@@ -1675,8 +1461,11 @@ function valorNaColuna(
       return [clinica.leads30Dias];
     case "conversas":
       return [clinica.conversas30Dias];
-    case "implantacao":
-      return [clinica.implantacao.feitos];
+    case "mensagens": {
+      // Menos pelo sistema primeiro; no empate, mais pelo WhatsApp.
+      const m = clinica.mensagensDaEquipe;
+      return m ? [m.sistema, -m.whatsapp] : [0, 0];
+    }
   }
 }
 
@@ -1823,42 +1612,6 @@ export const agenteDaClinicaSchema = z
       });
     }
   });
-
-/** Faixa da evidencia de um requisito (CHECK de ia_requisito_da_producao). */
-export const EVIDENCIA_MINIMA = 3;
-export const EVIDENCIA_MAXIMA = 500;
-
-export const evidenciaSchema = z
-  .string()
-  .trim()
-  .min(EVIDENCIA_MINIMA, TEXTOS_DO_PAINEL.evidenciaInvalida)
-  .max(EVIDENCIA_MAXIMA, TEXTOS_DO_PAINEL.evidenciaInvalida);
-
-export function evidenciaValida(evidencia: string): boolean {
-  return evidenciaSchema.safeParse(evidencia).success;
-}
-
-/**
- * Registrar um requisito da equipe Conduzza: a chave (so as da equipe), a
- * clinica da tela (o termo vale so para ela; os outros, para todas) e a
- * evidencia.
- */
-export const registrarRequisitoSchema = z
-  .object({
-    clinicId: z.uuid(),
-    chave: z.enum(REQUISITOS_DA_EQUIPE),
-    evidencia: evidenciaSchema,
-  })
-  .strict();
-
-/** Revogar um registro: o id dele, a clinica da tela e o motivo (3 a 300). */
-export const revogarRequisitoSchema = z
-  .object({
-    clinicId: z.uuid(),
-    id: z.uuid(),
-    motivo: motivoSchema,
-  })
-  .strict();
 
 export const interruptorGeralSchema = z
   .object({ ligado: z.boolean() })

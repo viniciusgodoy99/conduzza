@@ -333,7 +333,16 @@ export type ClinicaNoPainel = {
   tendencia: { leads: TendenciaNoPainel; conversas: TendenciaNoPainel };
   /** A nota interna mais recente da equipe Conduzza, ou nulo. */
   ultimaNotaEm: string | null;
+  /**
+   * Mensagens escritas pela equipe nos ultimos 30 dias, pelo sistema e
+   * direto pelo WhatsApp (mensagens_da_equipe_no_painel). Nulo: nao deu
+   * para ler.
+   */
+  mensagensDaEquipe: MensagensDaEquipe | null;
 };
+
+/** Pedido do dono de 02/12/2026: a clinica usa o sistema ou so o WhatsApp? */
+export type MensagensDaEquipe = { sistema: number; whatsapp: number };
 
 /** Os cartoes do topo (em_uso + sem_uso = clinicas; as suspensas, a parte). */
 export type TotaisDoPainel = {
@@ -852,7 +861,39 @@ function clinicaDoBanco(valor: unknown): ClinicaNoPainel {
       conversas: tendenciaDoBanco(tendencia.conversas, conversas30Dias),
     },
     ultimaNotaEm: instanteOuNulo(c.ultima_nota_em),
+    // Vem de outra leitura (fetchPainelGeral junta).
+    mensagensDaEquipe: null,
   };
+}
+
+/**
+ * As linhas de mensagens_da_equipe_no_painel(), por clinica. Formato
+ * estranho: lanca (quem chama trata como nao lido).
+ */
+export function lerMensagensDaEquipe(
+  valor: unknown,
+): Map<string, MensagensDaEquipe> {
+  return new Map(
+    lista(valor).map((linha) => {
+      const l = objeto(linha);
+      return [
+        uuid(l.clinic_id).toLowerCase(),
+        { sistema: contagem(l.pelo_sistema), whatsapp: contagem(l.pelo_whatsapp) },
+      ];
+    }),
+  );
+}
+
+/** As mensagens da equipe; nulo quando a leitura falha (nunca derruba o painel). */
+async function fetchMensagensDaEquipe(
+  supabase: SupabaseClient,
+): Promise<Map<string, MensagensDaEquipe> | null> {
+  try {
+    const { data, error } = await supabase.rpc("mensagens_da_equipe_no_painel");
+    return error ? null : lerMensagensDaEquipe(data);
+  } catch {
+    return null;
+  }
 }
 
 function totaisDoBanco(valor: unknown): TotaisDoPainel {
@@ -904,11 +945,24 @@ export function lerPainelDoBanco(valor: unknown): PainelGeral {
 export async function fetchPainelGeral(
   supabase: SupabaseClient,
 ): Promise<PainelGeral> {
-  const { data, error } = await supabase.rpc("painel_cs_das_clinicas");
+  const [{ data, error }, mensagens] = await Promise.all([
+    supabase.rpc("painel_cs_das_clinicas"),
+    fetchMensagensDaEquipe(supabase),
+  ]);
   if (error) {
     throw new Error("leitura do painel geral falhou");
   }
-  return lerPainelDoBanco(data);
+  const painel = lerPainelDoBanco(data);
+  if (!mensagens) {
+    return painel;
+  }
+  return {
+    ...painel,
+    clinicas: painel.clinicas.map((clinica) => ({
+      ...clinica,
+      mensagensDaEquipe: mensagens.get(clinica.id.toLowerCase()) ?? null,
+    })),
+  };
 }
 
 /**

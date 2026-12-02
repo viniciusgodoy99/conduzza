@@ -85,8 +85,6 @@ import {
   escreverNotaDaClinicaAction,
   excluirNotaDaClinicaAction,
   reativarClinicaAction,
-  registrarRequisitoDaProducaoAction,
-  revogarRequisitoDaProducaoAction,
   suspenderClinicaAction,
 } from "@/app/(admin)/painel-geral/actions";
 import { TEXTOS_DO_PAINEL } from "@/components/painel-geral/painel-geral";
@@ -123,18 +121,6 @@ const validas = [
       clinicId: CLINICA,
       tetoDiarioCentavos: 500,
       respostasPorConversaHora: 20,
-    }),
-  () =>
-    registrarRequisitoDaProducaoAction({
-      clinicId: CLINICA,
-      chave: "rodada_cfm",
-      evidencia: "Rodada de 21/10",
-    }),
-  () =>
-    revogarRequisitoDaProducaoAction({
-      clinicId: CLINICA,
-      id: REGISTRO,
-      motivo: MOTIVO,
     }),
   () => definirInterruptorGeralAction({ ligado: true }),
   // Segunda leva: as notas internas da equipe Conduzza
@@ -198,7 +184,8 @@ describe("entradas estritas", () => {
           extra: true,
         }),
       // sem o estado que a tela mostrava, ou com um que nao existe
-      () => definirAgenteDaClinicaAction({ clinicId: CLINICA, estado: "teste" }),
+      () =>
+        definirAgenteDaClinicaAction({ clinicId: CLINICA, estado: "teste" }),
       () =>
         definirAgenteDaClinicaAction({
           clinicId: CLINICA,
@@ -217,25 +204,6 @@ describe("entradas estritas", () => {
           clinicId: CLINICA,
           tetoDiarioCentavos: "500",
           respostasPorConversaHora: 20,
-        }),
-      // so as chaves da equipe Conduzza se registram
-      () =>
-        registrarRequisitoDaProducaoAction({
-          clinicId: CLINICA,
-          chave: "versao_publicada",
-          evidencia: "Rodada de 21/10",
-        }),
-      () =>
-        registrarRequisitoDaProducaoAction({
-          clinicId: "x",
-          chave: "rodada_cfm",
-          evidencia: "Rodada de 21/10",
-        }),
-      () =>
-        revogarRequisitoDaProducaoAction({
-          clinicId: CLINICA,
-          id: "x",
-          motivo: MOTIVO,
         }),
       () => definirInterruptorGeralAction({ ligado: "sim" }),
       () => definirInterruptorGeralAction({ ligado: true, clinicId: CLINICA }),
@@ -296,19 +264,6 @@ describe("entradas estritas", () => {
         motivo: " ok ",
       }),
     ).toEqual({ ok: false, error: TEXTOS_DO_PAINEL.motivoCurto });
-    expect(registro.rpcs).toEqual([]);
-  });
-
-  it("evidência curta ou longa: o texto do campo, sem banco", async () => {
-    for (const evidencia of ["ab", "x".repeat(501)]) {
-      expect(
-        await registrarRequisitoDaProducaoAction({
-          clinicId: CLINICA,
-          chave: "rodada_cfm",
-          evidencia,
-        }),
-      ).toEqual({ ok: false, error: TEXTOS_DO_PAINEL.evidenciaInvalida });
-    }
     expect(registro.rpcs).toEqual([]);
   });
 });
@@ -427,59 +382,6 @@ describe("as RPCs do contrato", () => {
         },
       },
     ]);
-  });
-
-  it("registrar: o termo vale só para a clínica; os outros, para todas (p_clinic_id nulo)", async () => {
-    expect(
-      await registrarRequisitoDaProducaoAction({
-        clinicId: CLINICA,
-        chave: "termo_da_clinica",
-        evidencia: "  Termo assinado em 21/10, pasta da clínica  ",
-      }),
-    ).toEqual({ ok: true });
-    expect(
-      await registrarRequisitoDaProducaoAction({
-        clinicId: CLINICA,
-        chave: "contrato_openai",
-        evidencia: "DPA assinado, pasta do contrato",
-      }),
-    ).toEqual({ ok: true });
-    expect(registro.rpcs).toEqual([
-      {
-        nome: "registrar_requisito_da_producao",
-        args: {
-          p_chave: "termo_da_clinica",
-          p_clinic_id: CLINICA,
-          p_evidencia: "Termo assinado em 21/10, pasta da clínica",
-        },
-      },
-      {
-        nome: "registrar_requisito_da_producao",
-        args: {
-          p_chave: "contrato_openai",
-          p_clinic_id: null,
-          p_evidencia: "DPA assinado, pasta do contrato",
-        },
-      },
-    ]);
-    expect(registro.tabelas).toEqual([]);
-  });
-
-  it("revogar: revogar_requisito_da_producao com o id e o motivo", async () => {
-    expect(
-      await revogarRequisitoDaProducaoAction({
-        clinicId: CLINICA,
-        id: REGISTRO,
-        motivo: MOTIVO,
-      }),
-    ).toEqual({ ok: true });
-    expect(registro.rpcs).toEqual([
-      {
-        nome: "revogar_requisito_da_producao",
-        args: { p_id: REGISTRO, p_motivo: MOTIVO },
-      },
-    ]);
-    expect(registro.revalidados).toEqual(REVALIDADOS_DO_PAINEL);
   });
 
   it("interruptor geral (onda 2, P8): definir_interruptor_da_ia, sem depender da clínica ativa", async () => {
@@ -667,67 +569,6 @@ describe("erros do banco em texto de recepção", () => {
         "definir_agente_da_clinica_no_painel",
         { code: "P0001", message: "requisitos_pendentes" },
         TEXTOS_DO_PAINEL.requisitosPendentesSemLista,
-      ],
-      [
-        validas[4],
-        "registrar_requisito_da_producao",
-        { code: "22023", message: "evidencia_invalida" },
-        TEXTOS_DO_PAINEL.evidenciaInvalida,
-      ],
-      [
-        validas[4],
-        "registrar_requisito_da_producao",
-        { code: "42501" },
-        TEXTOS_DO_PAINEL.soEquipeConduzza,
-      ],
-      [
-        validas[4],
-        "registrar_requisito_da_producao",
-        { code: "XX000" },
-        TEXTOS_DO_PAINEL.naoRegistrou,
-      ],
-      [
-        validas[5],
-        "revogar_requisito_da_producao",
-        { code: "P0001", message: "requisito_ja_revogado" },
-        TEXTOS_DO_PAINEL.requisitoJaRevogado,
-      ],
-      [
-        validas[5],
-        "revogar_requisito_da_producao",
-        { code: "XX000" },
-        TEXTOS_DO_PAINEL.naoRevogou,
-      ],
-      [
-        validas[4],
-        "registrar_requisito_da_producao",
-        { code: "22023", message: "chave_invalida" },
-        TEXTOS_DO_PAINEL.dadosInvalidos,
-      ],
-      [
-        validas[4],
-        "registrar_requisito_da_producao",
-        { code: "22023", message: "requisito_por_clinica" },
-        TEXTOS_DO_PAINEL.dadosInvalidos,
-      ],
-      [
-        validas[4],
-        "registrar_requisito_da_producao",
-        { code: "P0002", message: "Clínica não encontrada." },
-        TEXTOS_DO_PAINEL.clinicaNaoEncontrada,
-      ],
-      // Revogar: o P0002 e o registro que sumiu, nao a clinica.
-      [
-        validas[5],
-        "revogar_requisito_da_producao",
-        { code: "P0002", message: "Requisito não encontrado." },
-        TEXTOS_DO_PAINEL.requisitoNaoEncontrado,
-      ],
-      [
-        validas[5],
-        "revogar_requisito_da_producao",
-        { code: "22023", message: "motivo_invalido" },
-        TEXTOS_DO_PAINEL.motivoInvalido,
       ],
       // Revisao de 26/10/2026: a tela velha e o mesmo estado de novo
       [

@@ -6,13 +6,10 @@ import {
   agenteDaClinicaSchema,
   contaDaClinicaSchema,
   escreverNotaSchema,
-  ESCOPO_DO_REQUISITO,
   excluirNotaSchema,
   interruptorGeralSchema,
   MOTIVO_PADRAO_DO_AGENTE,
-  registrarRequisitoSchema,
   requisitosDoHint,
-  revogarRequisitoSchema,
   tetoDaIaSchema,
   TEXTOS_DO_PAINEL,
 } from "@/components/painel-geral/painel-geral";
@@ -25,11 +22,10 @@ import { createClient } from "@/lib/supabase/server";
 // ajustar o teto de gasto da IA. So a equipe Conduzza (super admin).
 //
 // Onda 2 (item 11, decisoes P11a a P11e, e P8): a producao do agente (so a
-// partir de Teste, com motivo obrigatorio e todos os requisitos cumpridos:
-// o banco recusa com P0001 requisitos_pendentes e as chaves no hint),
-// registrar e revogar os requisitos da equipe Conduzza (migration
-// 20261022120000) e o interruptor geral, que saiu da aba da clinica e mora
-// no topo da lista.
+// partir de Teste, com motivo obrigatorio; desde 01/12/2026 o banco so
+// confere o minimo, e o registro dos requisitos saiu da tela em 02/12/2026)
+// e o interruptor geral, que saiu da aba da clinica e mora no topo da
+// lista.
 //
 // Acompanhamento de cliente (26/10/2026): o "Liberar agente" (Teste) e o
 // "Retirar agente" (Desligado) da linha da lista sao esta mesma
@@ -102,12 +98,6 @@ const TEXTO_DA_CHAVE = new Map<string, (kind: string) => string>([
   ["agente_mudou", () => TEXTOS_DO_PAINEL.agenteMudou],
   // O pedido e o estado que a tela ja mostrava: so com a tela mexida.
   ["mudanca_invalida", () => TEXTOS_DO_PAINEL.dadosInvalidos],
-  ["evidencia_invalida", () => TEXTOS_DO_PAINEL.evidenciaInvalida],
-  ["requisito_ja_revogado", () => TEXTOS_DO_PAINEL.requisitoJaRevogado],
-  // A chave que o banco nao conhece e o termo sem clinica: a tela manda as
-  // chaves e o escopo do contrato, entao so com a tela velha ou mexida.
-  ["chave_invalida", () => TEXTOS_DO_PAINEL.dadosInvalidos],
-  ["requisito_por_clinica", () => TEXTOS_DO_PAINEL.dadosInvalidos],
   // As notas (segunda leva): o texto fora da faixa (o Zod ja recusa antes)
   // e a nota de outra pessoa (so quem escreveu exclui).
   ["texto_invalido", () => TEXTOS_DO_PAINEL.notaInvalida],
@@ -132,11 +122,7 @@ function textoDoErro(kind: string, error: ErroDoBanco, outro: string): string {
       : TEXTOS_DO_PAINEL.soEquipeConduzza;
   }
   if (codigo === "P0002") {
-    // Revogar: o registro sumiu (P0002 de revogar_requisito_da_producao);
-    // excluir a nota: a nota sumiu.
-    if (kind === "revogar") {
-      return TEXTOS_DO_PAINEL.requisitoNaoEncontrado;
-    }
+    // Excluir a nota: a nota sumiu.
     return kind === "excluir_nota"
       ? TEXTOS_DO_PAINEL.notaNaoEncontrada
       : TEXTOS_DO_PAINEL.clinicaNaoEncontrada;
@@ -291,69 +277,6 @@ export async function definirAgenteDaClinicaAction(
 }
 
 /**
- * Registra um requisito da producao da equipe Conduzza (onda 2, item 11):
- * a chave, a evidencia (3 a 500, o que prova e onde esta guardado) e para
- * quem vale (o termo, so a clinica da tela; os outros, todas as clinicas,
- * ESCOPO_DO_REQUISITO). A RPC e so do super admin e grava a trilha
- * registrou_requisito_da_producao. Nada daqui vai para log alem do codigo
- * do erro, da clinica e do tipo (nunca a evidencia).
- */
-export async function registrarRequisitoDaProducaoAction(
-  entrada: unknown,
-): Promise<ResultadoDoPainel> {
-  const recusa = await guarda();
-  if (recusa) {
-    return { ok: false, error: recusa.error };
-  }
-  const parsed = registrarRequisitoSchema.safeParse(entrada);
-  if (!parsed.success) {
-    return { ok: false, error: textoDaEntrada(parsed.error.issues) };
-  }
-  const { clinicId, chave, evidencia } = parsed.data;
-  const supabase: Supabase = await createClient();
-  const { error } = await supabase.rpc("registrar_requisito_da_producao", {
-    p_chave: chave,
-    p_clinic_id: ESCOPO_DO_REQUISITO[chave] === "clinica" ? clinicId : null,
-    p_evidencia: evidencia,
-  });
-  if (error) {
-    return falhou(clinicId, "requisito", error, TEXTOS_DO_PAINEL.naoRegistrou);
-  }
-  revalidarPainel();
-  return { ok: true };
-}
-
-/**
- * Revoga um registro de requisito da producao (onda 2, item 11, P11c), com
- * o motivo obrigatorio (3 a 300). O banco grava a trilha
- * revogou_requisito_da_producao e, no requisito que vale para todas as
- * clinicas, devolve a Teste as que estao em producao (falha fechada).
- */
-export async function revogarRequisitoDaProducaoAction(
-  entrada: unknown,
-): Promise<ResultadoDoPainel> {
-  const recusa = await guarda();
-  if (recusa) {
-    return { ok: false, error: recusa.error };
-  }
-  const parsed = revogarRequisitoSchema.safeParse(entrada);
-  if (!parsed.success) {
-    return { ok: false, error: textoDaEntrada(parsed.error.issues) };
-  }
-  const { clinicId, id, motivo } = parsed.data;
-  const supabase: Supabase = await createClient();
-  const { error } = await supabase.rpc("revogar_requisito_da_producao", {
-    p_id: id,
-    p_motivo: motivo,
-  });
-  if (error) {
-    return falhou(clinicId, "revogar", error, TEXTOS_DO_PAINEL.naoRevogou);
-  }
-  revalidarPainel();
-  return { ok: true };
-}
-
-/**
  * O interruptor geral (todas as clinicas), no topo do Painel geral desde a
  * onda 2 (P8; antes, na aba Agente de IA de Configuracoes). So o super
  * admin, aqui e no banco (definir_interruptor_da_ia). Desligar devolve
@@ -489,12 +412,11 @@ export async function excluirNotaDaClinicaAction(
 
 /**
  * Os campos cujas mensagens do Zod sao textos nossos (painel-geral.ts): o
- * motivo, a evidencia, o teto e o texto da nota. Nos outros (a chave do requisito, o estado),
+ * motivo, o teto e o texto da nota. Nos outros (o estado),
  * a mensagem padrao do Zod nao e de recepcao: "Dados inválidos".
  */
 const CAMPOS_COM_TEXTO_PROPRIO = new Set([
   "motivo",
-  "evidencia",
   "tetoDiarioCentavos",
   "respostasPorConversaHora",
   "texto",
@@ -502,7 +424,7 @@ const CAMPOS_COM_TEXTO_PROPRIO = new Set([
 
 /**
  * O problema da entrada em texto de recepcao: a mensagem do campo quando o
- * Zod tem uma nossa (motivo curto, evidencia fora da faixa, teto fora da
+ * Zod tem uma nossa (motivo curto, teto fora da
  * faixa); tipo errado, campo a mais ou campo sem texto proprio, "Dados
  * inválidos".
  */

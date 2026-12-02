@@ -334,18 +334,20 @@ describe("as regras puras da exportação", () => {
       ).toBe(false);
     }
     expect(
-      filtrosEOrdemDoPedido({ saude: "atencao", ordem: "implantacao" }),
+      filtrosEOrdemDoPedido({ saude: "atencao", ordem: "mensagens" }),
     ).toEqual({
       filtros: { ...FILTROS_PADRAO, saude: "atencao" },
-      ordem: { coluna: "implantacao", sentido: "asc" },
+      ordem: { coluna: "mensagens", sentido: "asc" },
     });
   });
 
-  it("as linhas: as colunas da lista, o gasto exato, os sinais, a tendência e a implantação; datas no fuso; vazio fica vazio", () => {
+  it("as linhas: as colunas da lista, o gasto exato, os sinais, a tendência e as mensagens da equipe; datas no fuso; vazio fica vazio", () => {
     const painel = lerPainelDoBanco(registro.painel);
-    const [cabecalho, aurora, arvore] = linhasDaExportacaoDoPainel(
-      painel.clinicas,
-    );
+    const [primeira, ...outras] = painel.clinicas;
+    const [cabecalho, aurora, arvore] = linhasDaExportacaoDoPainel([
+      { ...primeira!, mensagensDaEquipe: { sistema: 1, whatsapp: 2791 } },
+      ...outras,
+    ]);
     expect(cabecalho).toEqual([...COLUNAS_DA_EXPORTACAO_DO_PAINEL]);
     const coluna = (linha: string[] | undefined, nome: string) =>
       linha?.[cabecalho!.indexOf(nome)];
@@ -362,9 +364,15 @@ describe("as regras puras da exportação", () => {
     expect(coluna(aurora, "Teto de IA por dia (US$)")).toBe("5,00");
     expect(coluna(aurora, "Tendência dos leads")).toBe("+40%");
     expect(coluna(aurora, "Tendência das conversas")).toBe("Estável (+5%)");
-    expect(coluna(aurora, "Implantação")).toBe("2 de 6 passos");
-    expect(coluna(aurora, "Passos que faltam")).toBe(
-      "Procedimentos cadastrados, Profissionais cadastrados, Régua de confirmação ligada, Anúncios conectados (Meta ou rastreio do Google)",
+    expect(coluna(aurora, "Mensagens da equipe pelo sistema em 30 dias")).toBe(
+      "1",
+    );
+    expect(coluna(aurora, "Mensagens da equipe pelo WhatsApp em 30 dias")).toBe(
+      "2791",
+    );
+    // Sem a leitura das mensagens: vazio, nunca zero.
+    expect(coluna(arvore, "Mensagens da equipe pelo sistema em 30 dias")).toBe(
+      "",
     );
     expect(coluna(aurora, "Conta")).toBe("Ativa");
     expect(coluna(aurora, "Suspensa desde")).toBe("");
@@ -444,6 +452,7 @@ describe("a exportação no servidor", () => {
     expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
     expect(registro.rpcs).toEqual([
       { nome: "painel_cs_das_clinicas", args: undefined },
+      { nome: "mensagens_da_equipe_no_painel", args: undefined },
     ]);
     expect(registro.inseridos).toEqual([
       {

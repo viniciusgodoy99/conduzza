@@ -1,5 +1,4 @@
 import {
-  BadgeX,
   CircleAlert,
   CircleCheck,
   CircleDashed,
@@ -30,7 +29,6 @@ import {
   AGENTE_DA_CLINICA_STATUS,
   agenteDaClinicaSchema,
   contagemDaEquipe,
-  efeitoDeRevogar,
   estadoDaConfirmacao,
   haQuantoTempo,
   liberacaoDoAgente,
@@ -47,20 +45,11 @@ import {
   SITUACAO_DO_MEMBRO_STATUS,
   USO_DA_CLINICA_STATUS,
   usoDaClinica,
-  ESCOPO_DO_REQUISITO,
-  evidenciaValida,
-  detalheDoRequisito,
-  linhasDosRequisitos,
   producaoLiberada,
   publicoDosRequisitos,
   publicoNoDialogo,
-  registrarRequisitoSchema,
-  REQUISITO_STATUS,
-  REQUISITOS_DA_EQUIPE,
   requisitosDoHint,
-  revogarRequisitoSchema,
   rotuloDoRequisito,
-  versaoMudouDepoisDaRodada,
   contaDaClinicaSchema,
   dolares,
   dolaresParaCampo,
@@ -109,7 +98,6 @@ import {
 } from "@/lib/design/status";
 import type {
   ClinicaNoPainel,
-  RegistroDoRequisito,
   RequisitoConferido,
 } from "@/lib/queries/painel-geral";
 
@@ -195,6 +183,7 @@ function clinica(campos: Partial<ClinicaNoPainel> = {}): ClinicaNoPainel {
       },
     },
     ultimaNotaEm: null,
+    mensagensDaEquipe: null,
     ...campos,
   };
 }
@@ -253,7 +242,6 @@ const MAPAS_DO_PAINEL = {
   SITUACAO_DA_CONTA_STATUS,
   AGENTE_DA_CLINICA_STATUS,
   GASTO_STATUS,
-  REQUISITO_STATUS,
   USO_DA_CLINICA_STATUS,
   SITUACAO_DO_MEMBRO_STATUS,
   // Segunda leva (26/10/2026)
@@ -316,12 +304,7 @@ describe("status do painel em 3 camadas", () => {
     expect(IA_NA_CLINICA_STATUS.producao.icon).toBe(RadioTower);
   });
 
-  it("requisito: Cumprido, Falta e Revogado; o CircleX fica só com o Cancelado pelo paciente", () => {
-    expect(REQUISITO_STATUS).toEqual({
-      cumprido: { label: "Cumprido", tone: "success", icon: CircleCheck },
-      falta: { label: "Falta", tone: "neutral", icon: CircleDashed },
-      revogado: { label: "Revogado", tone: "alert", icon: BadgeX },
-    });
+  it("o CircleX fica só com o Cancelado pelo paciente", () => {
     const comX = [...MAPAS_DO_PRODUTO, ...DO_PAINEL].filter(
       (definicao) => definicao.icon === CircleX,
     );
@@ -1022,13 +1005,11 @@ describe("textos do painel", () => {
     }
   });
 
-  it("a dica da produção diz os pré-requisitos da onda 2", () => {
+  // 02/12/2026: os requisitos sairam da tela; a dica nao manda registrar nada.
+  it("a dica da produção não cita os requisitos que saíram", () => {
     const dica = TEXTOS_DO_PAINEL.dicaDaProducao;
-    expect(dica).toContain("conversão só depois da aprovação");
-    expect(dica).toContain("leads, pacientes ou os dois");
-    expect(dica).toContain("CFM");
-    expect(dica).toContain("contrato com a OpenAI");
-    expect(dica).toContain("assistente virtual");
+    expect(dica).not.toContain("CFM");
+    expect(dica).not.toContain("OpenAI");
   });
 
   it("os efeitos da suspensão dizem o que para e o que fica", () => {
@@ -1045,9 +1026,6 @@ describe("textos do painel", () => {
 // ---------------------------------------------------------------------------
 
 describe("onda 2: requisitos da produção", () => {
-  const REGISTRO = "e1111111-1111-4111-8111-111111111111";
-  const OUTRO_REGISTRO = "e2222222-2222-4222-8222-222222222222";
-
   const NADA_CONFERIDO: RequisitoConferido["conferido"] = {
     estado: null,
     versao: null,
@@ -1072,125 +1050,6 @@ describe("onda 2: requisitos da produção", () => {
     };
   }
 
-  function registro(
-    campos: Partial<RegistroDoRequisito> = {},
-  ): RegistroDoRequisito {
-    return {
-      id: REGISTRO,
-      revogado: false,
-      evidencia: "Rodada de 21/10. Filtro regras-1 portao-2, modelo gpt-6-luna",
-      registradoEm: "2026-10-21T12:00:00.000Z",
-      geral: true,
-      revogadoEm: null,
-      motivoDaRevogacao: null,
-      ...campos,
-    };
-  }
-
-  const revogadoDoBanco = registro({
-    id: OUTRO_REGISTRO,
-    revogado: true,
-    evidencia: null,
-    registradoEm: null,
-    geral: null,
-    revogadoEm: "2026-10-21T15:00:00.000Z",
-    motivoDaRevogacao: "Contrato vencido",
-  });
-
-  it("as linhas: cumprido pelo ok do banco; revogado com o último revogado e sem vivo; falta no resto", () => {
-    const linhas = linhasDosRequisitos({
-      estado: "lido",
-      conferidos: [
-        conferido("versao_publicada", true, {
-          conferido: { ...NADA_CONFERIDO, versao: 3 },
-        }),
-        conferido("rodada_cfm", false, {
-          origem: "equipe",
-          registro: revogadoDoBanco,
-        }),
-        conferido("contrato_openai", false, { origem: "equipe" }),
-        conferido("termo_da_clinica", true, {
-          origem: "equipe",
-          registro: registro({ geral: false }),
-        }),
-      ],
-    });
-    expect(linhas.map((linha) => [linha.chave, linha.estado])).toEqual([
-      ["versao_publicada", "cumprido"],
-      ["rodada_cfm", "revogado"],
-      ["contrato_openai", "falta"],
-      ["termo_da_clinica", "cumprido"],
-    ]);
-    expect(linhas.map((linha) => linha.daEquipe)).toEqual([
-      false,
-      true,
-      true,
-      true,
-    ]);
-    expect(linhas[3]?.vivo?.id).toBe(REGISTRO);
-    expect(linhas[3]?.revogado).toBeNull();
-    expect(linhas[1]?.vivo).toBeNull();
-    expect(linhas[1]?.revogado?.motivoDaRevogacao).toBe("Contrato vencido");
-    expect(linhas[0]?.detalhe).toBe("Versão 3 publicada.");
-    expect(linhas[2]?.detalhe).toBeNull();
-  });
-
-  it("as linhas: só registra quem é da equipe pelo banco E pela tela; ok que não é verdadeiro é falta", () => {
-    const linhas = linhasDosRequisitos({
-      estado: "lido",
-      conferidos: [
-        // o banco diz equipe, a tela nao conhece a chave: sem Registrar
-        conferido("chave_nova", false, { origem: "equipe" }),
-        // chave da equipe que o banco diz conferir: sem Registrar
-        conferido("rodada_cfm", false),
-      ],
-    });
-    expect(linhas.map((linha) => linha.daEquipe)).toEqual([false, false]);
-    expect(linhas.map((linha) => linha.estado)).toEqual(["falta", "falta"]);
-    expect(linhas[0]?.rotulo).toBe("Outro requisito do banco");
-  });
-
-  it("o detalhe do que o banco conferiu, em texto de recepção", () => {
-    const viu = (chave: string, campos: Partial<typeof NADA_CONFERIDO>) =>
-      detalheDoRequisito(
-        conferido(chave, false, {
-          conferido: { ...NADA_CONFERIDO, ...campos },
-        }),
-      );
-    expect(viu("agente_em_teste", { estado: "desligado" })).toBe(
-      "Agora: Desligado.",
-    );
-    expect(viu("agente_em_teste", { estado: "teste" })).toBe("Agora: Teste.");
-    expect(viu("agente_em_teste", { estado: "constructor" })).toBeNull();
-    expect(viu("versao_publicada", { versao: 4 })).toBe("Versão 4 publicada.");
-    expect(viu("versao_publicada", {})).toBe("Nenhuma versão publicada ainda.");
-    expect(viu("publico_escolhido", { publico: "leads" })).toBe("Só leads.");
-    expect(viu("publico_escolhido", { publico: "todos" })).toBe(
-      "Leads e pacientes.",
-    );
-    expect(viu("publico_escolhido", {})).toBe(
-      "Ainda não escolhido na versão publicada.",
-    );
-    expect(viu("horario_suportado", { modo: "fallback" })).toBe(
-      "Se a equipe não responder.",
-    );
-    expect(viu("horario_suportado", { modo: "24h" })).toBe("24 horas.");
-    expect(viu("horario_suportado", { modo: "toString" })).toBeNull();
-    expect(viu("numero_conectado", { conectados: 0 })).toBe(
-      "Nenhum número ligado e conectado.",
-    );
-    expect(viu("numero_conectado", { conectados: 3 })).toBe(
-      "3 números ligados e conectados.",
-    );
-    expect(viu("numero_conectado", { conectados: 1 })).toBe(
-      "1 número ligado e conectado.",
-    );
-    expect(viu("numero_conectado", {})).toBeNull();
-    expect(viu("conta_ativa", {})).toBeNull();
-    expect(viu("rodada_cfm", {})).toBeNull();
-  });
-
-  // Decisao do dono de 01/12/2026: so o minimo (versao publicada e numero).
   it("a produção libera com o mínimo cumprido, sem o resto da lista (falha fechada)", () => {
     const lido = (itens: [string, boolean][]) => ({
       estado: "lido" as const,
@@ -1242,91 +1101,6 @@ describe("onda 2: requisitos da produção", () => {
     expect(publicoDosRequisitos("erro")).toBeNull();
   });
 
-  it("P11e: a rodada registrada fala de outra versão do filtro ou do modelo: avisa", () => {
-    const linhas = linhasDosRequisitos({
-      estado: "lido",
-      conferidos: [
-        conferido("rodada_cfm", true, {
-          origem: "equipe",
-          registro: registro(),
-        }),
-      ],
-    });
-    expect(
-      versaoMudouDepoisDaRodada(linhas, {
-        filtro: "regras-1 portao-2",
-        modelo: "gpt-6-luna",
-      }),
-    ).toBe(false);
-    expect(
-      versaoMudouDepoisDaRodada(linhas, {
-        filtro: "regras-9 portao-2",
-        modelo: "gpt-6-luna",
-      }),
-    ).toBe(true);
-    expect(
-      versaoMudouDepoisDaRodada(linhas, {
-        filtro: "regras-1 portao-2",
-        modelo: "gpt-6.1-sol",
-      }),
-    ).toBe(true);
-    // sem versoes, sem a rodada viva (so a revogada) ou sem linhas: nada a avisar
-    expect(versaoMudouDepoisDaRodada(linhas, null)).toBe(false);
-    expect(
-      versaoMudouDepoisDaRodada(
-        linhasDosRequisitos({
-          estado: "lido",
-          conferidos: [
-            conferido("rodada_cfm", false, {
-              origem: "equipe",
-              registro: revogadoDoBanco,
-            }),
-          ],
-        }),
-        { filtro: "x", modelo: "y" },
-      ),
-    ).toBe(false);
-    expect(versaoMudouDepoisDaRodada([], { filtro: "x", modelo: "y" })).toBe(
-      false,
-    );
-  });
-
-  it("os da equipe Conduzza: o termo é por clínica; os outros valem para todas (P11d)", () => {
-    expect([...REQUISITOS_DA_EQUIPE]).toEqual([
-      "rodada_cfm",
-      "contrato_openai",
-      "aviso_assistente_virtual",
-      "termo_da_clinica",
-      "transcricao_com_nossa_chave",
-    ]);
-    expect(ESCOPO_DO_REQUISITO.termo_da_clinica).toBe("clinica");
-    expect(ESCOPO_DO_REQUISITO.rodada_cfm).toBe("todas");
-    expect(ESCOPO_DO_REQUISITO.transcricao_com_nossa_chave).toBe("todas");
-  });
-
-  // Revisao da onda 2: revogar o termo de uma clinica em producao a tira
-  // da producao na hora (o banco volta para Teste); a confirmacao dessa
-  // acao perigosa diz o efeito real.
-  it("o efeito de revogar: o que vale para todas, o da clínica em produção e o da clínica fora dela", () => {
-    expect(efeitoDeRevogar({ valeParaTodas: true, emProducao: false })).toBe(
-      TEXTOS_DO_PAINEL.revogarTodasEfeito,
-    );
-    expect(efeitoDeRevogar({ valeParaTodas: true, emProducao: true })).toBe(
-      TEXTOS_DO_PAINEL.revogarTodasEfeito,
-    );
-    expect(efeitoDeRevogar({ valeParaTodas: false, emProducao: false })).toBe(
-      "Sem este requisito, a produção não liga nesta clínica.",
-    );
-    const emProducao = efeitoDeRevogar({
-      valeParaTodas: false,
-      emProducao: true,
-    });
-    expect(emProducao).toBe(TEXTOS_DO_PAINEL.revogarDaClinicaEmProducaoEfeito);
-    expect(emProducao).toContain("volta para Teste na hora");
-    expect(emProducao).toContain("sem mensagem ao paciente");
-    expect(emProducao).not.toMatch(/[–—]/);
-  });
-
   it("os nomes dos requisitos; chave desconhecida (ou do protótipo) vira um nome neutro", () => {
     expect(rotuloDoRequisito("rodada_cfm")).toBe(
       "Rodada paga de conferência do CFM",
@@ -1368,41 +1142,5 @@ describe("onda 2: requisitos da produção", () => {
     expect(TEXTOS_DO_PAINEL.efeitoDaProducao("aos leads")).toBe(
       "O assistente passa a responder aos leads que escreverem para os números ligados. Os telefones da equipe também são atendidos, se estiverem no público escolhido.",
     );
-  });
-
-  it("registrar e revogar: entradas estritas, evidência de 3 a 500 e motivo de 3 a 300", () => {
-    expect(evidenciaValida("ab")).toBe(false);
-    expect(evidenciaValida(" abc ")).toBe(true);
-    expect(evidenciaValida("x".repeat(501))).toBe(false);
-    expect(
-      registrarRequisitoSchema.safeParse({
-        clinicId: ID_A,
-        chave: "rodada_cfm",
-        evidencia: "Rodada de 21/10",
-      }).success,
-    ).toBe(true);
-    // so as chaves da equipe; as do banco nao se registram
-    expect(
-      registrarRequisitoSchema.safeParse({
-        clinicId: ID_A,
-        chave: "versao_publicada",
-        evidencia: "Rodada de 21/10",
-      }).success,
-    ).toBe(false);
-    expect(
-      revogarRequisitoSchema.safeParse({
-        clinicId: ID_A,
-        id: REGISTRO,
-        motivo: "ok",
-      }).success,
-    ).toBe(false);
-    expect(
-      revogarRequisitoSchema.safeParse({
-        clinicId: ID_A,
-        id: REGISTRO,
-        motivo: "Contrato vencido",
-        extra: 1,
-      }).success,
-    ).toBe(false);
   });
 });

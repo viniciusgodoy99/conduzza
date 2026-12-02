@@ -6,9 +6,7 @@ import {
 } from "@/components/painel-geral/detalhe-da-clinica";
 import { ErroDoPainel } from "@/components/painel-geral/erro-do-painel";
 import { publicoDosRequisitos } from "@/components/painel-geral/painel-geral";
-import { versaoDoFiltroDoTurno } from "@/lib/agente/whatsapp";
 import { ambienteDaIaLigado } from "@/lib/ia/liberacao";
-import { modeloDoAgente } from "@/lib/integrations/llm/openai";
 import { fetchLiberacaoDaIa } from "@/lib/queries/ia-liberacao";
 import {
   fetchClinicaDoPainel,
@@ -45,13 +43,11 @@ import { createClient } from "@/lib/supabase/server";
 // estar habilitada sai da propria linha do painel.
 //
 // Onda 2 (item 11): os requisitos da producao (requisitos_da_producao, so
-// do super admin, com o registro da equipe Conduzza no detalhe; antes da
-// migration da producao, "indisponivel"), o publico da ultima versao
+// do super admin; desde 02/12/2026 a lista nao aparece e so o minimo, versao
+// publicada e numero ligado, trava a Producao), o publico da ultima versao
 // publicada (o dialogo da producao diz a quem o agente passa a responder;
 // vem do requisito publico_escolhido, o mesmo que o banco confere, e e nulo
-// sem a leitura), os telefones forcados (o dialogo de excluir) e as versoes
-// de agora do filtro e do modelo (P11e: o aviso quando a rodada do CFM
-// registrada fala de outra versao).
+// sem a leitura) e os telefones forcados (o dialogo de excluir).
 //
 // Segunda leva (26/10/2026): as notas internas da equipe Conduzza
 // (notas_da_clinica_no_painel) e o historico da conta
@@ -92,21 +88,6 @@ async function lerTelefonesForcados(
   }
 }
 
-/**
- * As versoes de agora (P11e): a do filtro (as quatro camadas da
- * conformidade, a mesma que vai em ai_decision_log.versao_filtro) e o
- * modelo do agente pelo ambiente. Nulas se algo falhar: o cartao so nao
- * avisa.
- */
-function versoesDeAgora(): { filtro: string; modelo: string } | null {
-  try {
-    const modelo = modeloDoAgente();
-    return modelo ? { filtro: versaoDoFiltroDoTurno(), modelo } : null;
-  } catch {
-    return null;
-  }
-}
-
 export default async function DetalheDaClinicaNoPainelPage({
   params,
 }: {
@@ -140,7 +121,7 @@ export default async function DetalheDaClinicaNoPainelPage({
 
   if (lida === "erro") {
     return (
-      <div className="mx-auto grid w-full max-w-content content-start gap-4 p-4 md:p-6">
+      <div className="grid w-full content-start gap-4 p-4 md:p-6">
         <VoltarParaOPainel />
         <ErroDoPainel titulo="Não foi possível carregar esta clínica" />
       </div>
@@ -171,7 +152,6 @@ export default async function DetalheDaClinicaNoPainelPage({
       requisitos={requisitos}
       publicoPublicado={publicoDosRequisitos(requisitos)}
       telefonesForcados={forcados}
-      versoes={versoesDeAgora()}
       notas={notasLidas}
       historico={historicoLido}
     />

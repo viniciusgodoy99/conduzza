@@ -9,7 +9,6 @@ import {
   descreverTendencia,
   FILTROS_PADRAO,
   ORDEM_PADRAO,
-  passosDaImplantacao,
   PRIMEIRO_SENTIDO,
   quemEntrouNaLista,
   ROTULO_DA_LIBERACAO,
@@ -18,7 +17,6 @@ import {
   SITUACAO_DA_CONTA_STATUS,
   situacaoDaConta,
   TEXTOS_DO_PAINEL,
-  textoDaImplantacao,
   type ColunaDaOrdem,
   type FiltrosDoPainel,
   type OrdemDaLista,
@@ -65,7 +63,7 @@ const COLUNAS_DA_ORDEM = [
   "ia",
   "leads",
   "conversas",
-  "implantacao",
+  "mensagens",
 ] as const satisfies readonly ColunaDaOrdem[];
 
 /**
@@ -154,8 +152,8 @@ export const COLUNAS_DA_EXPORTACAO_DO_PAINEL = [
   "Conversas em 30 dias",
   "Conversas nos 30 dias anteriores",
   "Tendência das conversas",
-  "Implantação",
-  "Passos que faltam",
+  "Mensagens da equipe pelo sistema em 30 dias",
+  "Mensagens da equipe pelo WhatsApp em 30 dias",
   "Conta",
   "Suspensa desde",
   "Última nota em",
@@ -186,7 +184,6 @@ function falhasDeEnvio(clinica: ClinicaNoPainel): number {
 
 /** Uma linha do arquivo, na ordem das colunas. */
 export function linhaDaClinicaNaExportacao(clinica: ClinicaNoPainel): string[] {
-  const passos = passosDaImplantacao(clinica);
   const acesso = clinica.ultimoAcesso;
   return [
     clinica.nome,
@@ -212,11 +209,12 @@ export function linhaDaClinicaNaExportacao(clinica: ClinicaNoPainel): string[] {
     String(clinica.conversas30Dias),
     String(clinica.tendencia.conversas.anterior),
     tendenciaParaPlanilha(clinica.tendencia.conversas),
-    textoDaImplantacao(clinica.implantacao.feitos, clinica.implantacao.total),
-    passos
-      .filter((passo) => !passo.feito)
-      .map((passo) => passo.rotulo)
-      .join(", "),
+    clinica.mensagensDaEquipe === null
+      ? ""
+      : String(clinica.mensagensDaEquipe.sistema),
+    clinica.mensagensDaEquipe === null
+      ? ""
+      : String(clinica.mensagensDaEquipe.whatsapp),
     SITUACAO_DA_CONTA_STATUS[situacaoDaConta(clinica)].label,
     clinica.suspensao
       ? dataNaClinica(clinica.suspensao.suspensaEm, clinica.fuso)

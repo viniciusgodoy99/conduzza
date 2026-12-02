@@ -3,7 +3,9 @@ import {
   CalendarClock,
   Contact,
   LogIn,
+  MessageCircle,
   MessagesSquare,
+  Monitor,
   Smartphone,
   UserPlus,
   Users,
@@ -31,7 +33,6 @@ import {
   TEXTOS_DO_PAINEL,
   USO_DA_CLINICA_STATUS,
 } from "@/components/painel-geral/painel-geral";
-import { RequisitosDaProducaoCartao } from "@/components/painel-geral/requisitos-da-producao";
 import { SaudeDaClinicaCartao } from "@/components/painel-geral/sinais-da-clinica";
 import { TendenciaNaLinha } from "@/components/painel-geral/tendencia";
 import { TetoDaIa } from "@/components/painel-geral/teto-da-ia";
@@ -58,8 +59,9 @@ import type {
 // (o ultimo acesso da equipe primeiro, com quem entrou), a equipe da
 // clinica com os Implementadores numa lista separada (P18-5), a conta
 // (suspender e reativar), o agente (Desligado, Teste e Producao, sempre
-// com o estado que a tela mostrava: o banco recusa a pagina velha), os
-// requisitos da producao (onda 2, item 11), os numeros e os telefones do
+// com o estado que a tela mostrava: o banco recusa a pagina velha; o quadro
+// "Para liberar a produção" saiu em 02/12/2026, pedido do dono), os numeros
+// e os telefones do
 // agente (os cartoes da aba WhatsApp da Tela 6, no modo do painel), o gasto
 // contra o teto e o proprio teto. De paciente, so contagens; nome, e-mail,
 // papel e ultimo acesso sao da equipe da clinica. A pagina
@@ -97,7 +99,10 @@ export type DetalheDaClinicaProps = {
    * acesso conta pelo mesmo relogio do "Em uso".
    */
   agoraMs: number;
-  /** Os requisitos da producao (onda 2, item 11). */
+  /**
+   * Os requisitos da producao: so o minimo (versao publicada e numero
+   * ligado) trava a Producao; a lista nao aparece mais (02/12/2026).
+   */
   requisitos: LeituraDoDetalhe<RequisitosDaProducao>;
   /**
    * O publico da ultima versao publicada (o dialogo da producao). Nulo:
@@ -106,8 +111,6 @@ export type DetalheDaClinicaProps = {
   publicoPublicado: string | null;
   /** Os ids dos telefones forcados (o dialogo de excluir); nulo: falhou. */
   telefonesForcados: string[] | null;
-  /** As versoes de agora do filtro e do modelo (P11e); nulas: sem aviso. */
-  versoes: { filtro: string; modelo: string } | null;
   /** As notas internas da equipe Conduzza, a mais nova primeiro. */
   notas: LeituraDoDetalhe<Notas>;
   /** O historico da conta, o mais novo primeiro. */
@@ -195,7 +198,6 @@ export function DetalheDaClinica({
   requisitos,
   publicoPublicado,
   telefonesForcados,
-  versoes,
   notas,
   historico,
 }: DetalheDaClinicaProps) {
@@ -209,7 +211,7 @@ export function DetalheDaClinica({
   const acesso = clinica.ultimoAcesso;
 
   return (
-    <div className="mx-auto grid w-full max-w-content grid-cols-[minmax(0,1fr)] content-start gap-4 p-4 md:p-6">
+    <div className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-4 p-4 md:p-6">
       <VoltarParaOPainel />
       <PageHeader
         eyebrow={TEXTOS_DO_PAINEL.titulo}
@@ -218,12 +220,13 @@ export function DetalheDaClinica({
       />
       <AvisoCelular />
 
-      {/* Quatro por linha a partir de 1024px: o ultimo acesso ocupa duas
-          colunas (diz quando e quem), e as oito vagas fecham em duas linhas.
-          No celular, o ultimo acesso ocupa a linha inteira. */}
+      {/* Quatro por linha a partir de 1024px e cinco a partir de 1280px: o
+          ultimo acesso ocupa duas colunas (diz quando e quem), e as dez
+          vagas fecham em duas linhas no monitor largo. No celular, o ultimo
+          acesso ocupa a linha inteira. */}
       <section
         aria-label="Movimento da clínica"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-5"
       >
         {acesso ? (
           <CartaoDeMetrica
@@ -326,6 +329,30 @@ export function DetalheDaClinica({
             texto="Nenhuma ainda"
           />
         )}
+        {/* A equipe usa o sistema ou so o WhatsApp? (02/12/2026) */}
+        {clinica.mensagensDaEquipe ? (
+          <>
+            <CartaoDeMetrica
+              rotulo="Mensagens pelo sistema"
+              icone={Monitor}
+              valor={contagemNoPainel(clinica.mensagensDaEquipe.sistema)}
+              rodape="Da equipe, em 30 dias"
+            />
+            <CartaoDeMetrica
+              rotulo="Mensagens pelo WhatsApp"
+              icone={MessageCircle}
+              valor={contagemNoPainel(clinica.mensagensDaEquipe.whatsapp)}
+              rodape="Da equipe, em 30 dias"
+            />
+          </>
+        ) : (
+          <CartaoDeMetrica
+            className="col-span-2"
+            rotulo="Mensagens da equipe"
+            icone={MessagesSquare}
+            estado="erro"
+          />
+        )}
       </section>
 
       {/* Duas colunas que empilham sozinhas: em linhas, a Implantacao (alta)
@@ -377,13 +404,6 @@ export function DetalheDaClinica({
             contexto={contexto}
             requisitos={requisitos}
             publicoPublicado={publicoPublicado}
-          />
-          <RequisitosDaProducaoCartao
-            clinicId={clinica.id}
-            fuso={clinica.fuso}
-            requisitos={requisitos}
-            versoes={versoes}
-            emProducao={clinica.agente.estado === "producao"}
           />
           {dados === "erro" ? (
             <Aviso tom="alert" role="note">

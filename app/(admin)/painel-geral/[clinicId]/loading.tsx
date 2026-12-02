@@ -27,7 +27,7 @@ function CartaoEsqueleto({ linhas }: { linhas: number }) {
 export default function CarregandoClinicaNoPainel() {
   return (
     <div
-      className="mx-auto grid w-full max-w-content content-start gap-4 p-4 md:p-6"
+      className="grid w-full content-start gap-4 p-4 md:p-6"
       aria-busy="true"
     >
       <span className="sr-only">Carregando a clínica</span>

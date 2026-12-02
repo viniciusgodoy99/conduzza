@@ -52,9 +52,7 @@ import {
   numerosDosCartoes,
   type DetalheDaClinicaProps,
 } from "@/components/painel-geral/detalhe-da-clinica";
-import {
-  TEXTOS_DO_PAINEL,
-} from "@/components/painel-geral/painel-geral";
+import { TEXTOS_DO_PAINEL } from "@/components/painel-geral/painel-geral";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { DadosDaIa } from "@/lib/queries/ia-liberacao";
 import type {
@@ -158,6 +156,7 @@ function clinica(campos: Partial<ClinicaNoPainel> = {}): ClinicaNoPainel {
       },
     },
     ultimaNotaEm: null,
+    mensagensDaEquipe: null,
     ...campos,
   };
 }
@@ -223,7 +222,6 @@ function detalhe(campos: Partial<DetalheDaClinicaProps> = {}): string {
         requisitos={{ estado: "indisponivel" }}
         publicoPublicado={null}
         telefonesForcados={[]}
-        versoes={null}
         notas={{ notas: [], temMais: false }}
         historico={{ eventos: [], temMais: false }}
         {...campos}
@@ -557,15 +555,13 @@ describe("onda 2: a produção no detalhe (item 11)", () => {
     return html.slice(abertura, html.indexOf(">", abertura) + 1);
   }
 
-  it("banco sem a migration: o cartão diz que a produção não chegou, e a Produção presa com a dica de antes", () => {
+  it("banco sem a migration: a Produção presa com a dica de antes", () => {
     const saida = detalhe();
-    expect(saida).toContain("Para liberar a produção");
-    expect(saida).toContain(escapado(TEXTOS_DO_PAINEL.requisitosIndisponiveis));
     expect(aberturaDoBotao(saida, "Produção")).toContain('disabled=""');
     expect(saida).toContain(escapado(TEXTOS_DO_PAINEL.dicaDaProducao));
   });
 
-  it("leitura que falhou: o erro no cartão, e a Produção presa", () => {
+  it("leitura que falhou: o erro embaixo do seletor, e a Produção presa", () => {
     const saida = detalhe({ requisitos: "erro" });
     expect(saida).toContain(escapado(TEXTOS_DO_PAINEL.requisitosSemLeitura));
     expect(aberturaDoBotao(saida, "Produção")).toContain('disabled=""');
@@ -573,7 +569,9 @@ describe("onda 2: a produção no detalhe (item 11)", () => {
 
   // Desde 01/12/2026 (decisao do dono) so o minimo prende a Producao (versao
   // publicada e numero ligado); aqui falta o numero.
-  it("com requisito faltando: a lista em 3 camadas, Registrar nos da equipe e a Produção presa sem o mínimo", () => {
+  // O quadro "Para liberar a produção" saiu da tela em 02/12/2026 (pedido
+  // do dono): nem a lista nem o Registrar aparecem.
+  it("com requisito faltando: sem a lista e sem Registrar, e a Produção presa sem o mínimo", () => {
     const saida = detalhe({
       requisitos: {
         estado: "lido",
@@ -585,19 +583,16 @@ describe("onda 2: a produção no detalhe (item 11)", () => {
         ],
       },
     });
-    expect(saida).toContain("Versão do assistente publicada");
-    expect(saida).toContain("Versão 2 publicada.");
-    expect(saida).toContain(">Cumprido<");
-    expect(saida).toContain(">Falta<");
-    expect(saida).toContain("Registrar</button>");
-    expect(saida).not.toContain("Revogar</button>");
+    expect(saida).not.toContain("Para liberar a produção");
+    expect(saida).not.toContain("Versão do assistente publicada");
+    expect(saida).not.toContain("Registrar</button>");
     expect(aberturaDoBotao(saida, "Produção")).toContain('disabled=""');
     expect(saida).toContain(
       escapado(TEXTOS_DO_PAINEL.dicaDaProducaoComRequisitos),
     );
   });
 
-  it("tudo cumprido e o agente em teste: a Produção liberada; o registro vivo pode ser revogado", () => {
+  it("tudo cumprido e o agente em teste: a Produção liberada, sem a lista", () => {
     const saida = detalhe({ requisitos: TODOS_OK });
     expect(aberturaDoBotao(saida, "Produção")).not.toContain('disabled=""');
     // O contrato da OpenAI faltando nao prende mais (01/12/2026).
@@ -616,41 +611,8 @@ describe("onda 2: a produção no detalhe (item 11)", () => {
     expect(saida).not.toContain(
       escapado(TEXTOS_DO_PAINEL.dicaDaProducaoComRequisitos),
     );
-    expect(saida).toContain("Revogar</button>");
-    expect(saida).toContain("Registrar de novo</button>");
-    expect(saida).toContain(", vale para todas as clínicas");
-    expect(saida).toContain(
-      "Evidência: Rodada de 21/10. Filtro regras-1, modelo gpt-6-luna",
-    );
-  });
-
-  it("registro revogado e sem outro vivo: Revogado em 3 camadas, a data, o motivo e Registrar de novo não aparece", () => {
-    const saida = detalhe({
-      requisitos: {
-        estado: "lido",
-        conferidos: [
-          conferido("contrato_openai", false, {
-            origem: "equipe",
-            registro: {
-              id: "e2222222-2222-4222-8222-222222222222",
-              revogado: true,
-              evidencia: null,
-              registradoEm: null,
-              geral: null,
-              revogadoEm: "2026-10-21T15:00:00.000Z",
-              motivoDaRevogacao: "Contrato vencido",
-            },
-          }),
-        ],
-      },
-    });
-    expect(saida).toContain(">Revogado<");
-    expect(saida).toContain("Revogado em");
-    expect(saida).toContain("Motivo: Contrato vencido");
-    expect(saida).toContain("Registrar</button>");
-    expect(saida).not.toContain("Registrar de novo</button>");
     expect(saida).not.toContain("Revogar</button>");
-    expect(aberturaDoBotao(saida, "Produção")).toContain('disabled=""');
+    expect(saida).not.toContain("Evidência");
   });
 
   it("tudo cumprido, mas o agente desligado: a Produção presa (só a partir de Teste)", () => {
@@ -695,20 +657,6 @@ describe("onda 2: a produção no detalhe (item 11)", () => {
     expect(aberturaDoBotao(saida, "Produção")).toContain('aria-pressed="true"');
     expect(saida).toContain("Na clínica agora");
     expect(saida).toContain("Atendendo os contatos");
-  });
-
-  it("P11e: a versão de agora não está na evidência da rodada: o aviso, sem travar", () => {
-    const mudou = detalhe({
-      requisitos: TODOS_OK,
-      versoes: { filtro: "regras-9", modelo: "gpt-6-luna" },
-    });
-    expect(mudou).toContain(escapado(TEXTOS_DO_PAINEL.versaoMudou));
-    expect(aberturaDoBotao(mudou, "Produção")).not.toContain('disabled=""');
-    const igual = detalhe({
-      requisitos: TODOS_OK,
-      versoes: { filtro: "regras-1", modelo: "gpt-6-luna" },
-    });
-    expect(igual).not.toContain(escapado(TEXTOS_DO_PAINEL.versaoMudou));
   });
 
   it("sem travessão nos estados novos", () => {
@@ -1043,5 +991,25 @@ describe("o detalhe sem o cartao do registro do RT", () => {
     const html = detalhe({});
     expect(html).not.toContain("Registro conferido");
     expect(html).not.toContain("Responsável técnico");
+  });
+});
+
+// Pedido do dono de 02/12/2026: a clinica usa o sistema ou so o WhatsApp?
+describe("mensagens da equipe no detalhe", () => {
+  it("os dois números, pelo sistema e pelo WhatsApp", () => {
+    const html = detalhe({
+      clinica: clinica({ mensagensDaEquipe: { sistema: 1, whatsapp: 2791 } }),
+    });
+    expect(html).toContain("Mensagens pelo sistema");
+    expect(html).toContain("Mensagens pelo WhatsApp");
+    expect(html).toContain("2.791");
+    expect(html).toContain("Da equipe, em 30 dias");
+  });
+
+  it("leitura que falhou: o erro no lugar, nunca um zero", () => {
+    const html = detalhe({ clinica: clinica({ mensagensDaEquipe: null }) });
+    expect(html).toContain("Mensagens da equipe");
+    expect(html).not.toContain("Mensagens pelo sistema");
+    expect(html).toContain("Não foi possível carregar");
   });
 });

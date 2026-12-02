@@ -5475,3 +5475,13 @@ Mesma assinatura (`create or replace` a partir do corpo da 51; os trechos novos 
 | `definir_agente_da_clinica` | Produção sem conferir `requisitos_da_producao` (que fica só como informação no Painel geral). |
 
 O prompt não passa pelo filtro do CFM ao salvar (ele descreve as proibições, e o filtro o barraria); as travas continuam no filtro de saída, em cada resposta.
+
+## 55. Mensagens da equipe no Painel geral (pedido do dono de 02/12/2026; migration `20261202100000_mensagens_da_equipe_no_painel.sql`)
+
+Uma função nova, só de leitura; nenhuma tabela muda e `painel_cs_das_clinicas` fica como está. Arquitetura no `docs/03`, seção 45.
+
+| Função | O que é |
+|---|---|
+| `mensagens_da_equipe_no_painel()` | `SECURITY DEFINER`, `stable`. Por clínica (sem as `e_de_teste`), nos últimos 30 dias, as mensagens de saída com `author = 'usuario'`: `pelo_sistema` (sem `pelo_celular` e sem nota interna) e `pelo_whatsapp` (`pelo_celular`). Só contagens. Mesma guarda do painel (super admin, service role e SQL editor; os outros, 42501). Clínica a clínica pelo índice `message_clinic_created_idx`. |
+
+Ensaio na produção (transação desfeita): 90 ms para criar e 110 ms para ler as 4 clínicas reais; usuário comum e anônimo recusados com 42501. Rollback: `drop function if exists public.mensagens_da_equipe_no_painel();`.
