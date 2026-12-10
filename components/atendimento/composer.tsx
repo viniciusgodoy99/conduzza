@@ -30,6 +30,7 @@ import { SO_ACOMPANHA } from "@/components/atendimento/acoes-da-conversa";
 import {
   BarraDeAnexo,
   useArquivoSolto,
+  type AnexoPendente,
 } from "@/components/atendimento/media/barra-de-anexo";
 import {
   autorDaCitacao,
@@ -147,10 +148,16 @@ export type AgendamentoDoCompositor = {
   estado: "carregando" | "erro" | "pronto";
   /**
    * Abre o dialogo com o texto do campo. O campo so esvazia depois do ok, e
-   * quem esvazia e o InboxClient. Os avisos dizem o que fica para tras: a
-   * citacao pendurada e o arquivo anexado.
+   * quem esvazia e o InboxClient. O aviso diz o que fica para tras: a
+   * citacao pendurada. Com arquivo anexado, o dialogo agenda o arquivo, com
+   * a legenda dele, e o texto do campo fica onde esta.
    */
-  aoAgendar: (contexto: { semCitacao: boolean; comAnexo: boolean }) => void;
+  aoAgendar: (contexto: {
+    semCitacao: boolean;
+    anexo: AnexoPendente | null;
+  }) => void;
+  /** Carimbo do ultimo arquivo agendado: a previa do anexo sai da tela */
+  anexoAgendadoEm?: number;
 };
 
 const DICA_DO_AGENDAR = "Agendar mensagem";
@@ -838,7 +845,8 @@ export function Composer({
         desabilitado={enviandoArquivo || respostaBloqueada || !podeEditar}
         arquivoDeFora={arquivoSolto}
         aoConsumirArquivoDeFora={() => setArquivoSolto(null)}
-        enviadoEm={enviadoEm}
+        // Enviado ou agendado: nos dois casos a previa sai (o carimbo muda).
+        enviadoEm={Math.max(enviadoEm, agendamento?.anexoAgendadoEm ?? 0)}
         aoEnviar={(arquivo, legenda, notaDeVoz) => {
           const dados = new FormData();
           dados.set("arquivo", arquivo);
@@ -887,7 +895,7 @@ export function Composer({
             .finally(() => setEnviandoArquivo(false));
         }}
       >
-        {({ botoes, previa }) => (
+        {({ botoes, previa, anexo }) => (
           <>
             <div className="flex flex-wrap items-center gap-2">
               <SegmentedControl
@@ -971,7 +979,7 @@ export function Composer({
                     agendamento={agendamento}
                     podeEditar={podeEditar}
                     semCitacao={citando !== null}
-                    comAnexo={Boolean(previa)}
+                    anexo={anexo}
                   />
                 ) : null}
                 {botoes}
@@ -1197,12 +1205,12 @@ function BotaoDeAgendar({
   agendamento,
   podeEditar,
   semCitacao,
-  comAnexo,
+  anexo,
 }: {
   agendamento: AgendamentoDoCompositor;
   podeEditar: boolean;
   semCitacao: boolean;
-  comAnexo: boolean;
+  anexo: AnexoPendente | null;
 }) {
   const dicaDesabilitado = !podeEditar
     ? SO_ACOMPANHA
@@ -1236,7 +1244,7 @@ function BotaoDeAgendar({
           className="text-text-secondary"
           aria-label={DICA_DO_AGENDAR}
           aria-haspopup="dialog"
-          onClick={() => agendamento.aoAgendar({ semCitacao, comAnexo })}
+          onClick={() => agendamento.aoAgendar({ semCitacao, anexo })}
         >
           {icone}
         </Button>

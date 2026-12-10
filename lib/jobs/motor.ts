@@ -6,6 +6,7 @@ import {
   KINDS_DE_INTEGRACAO,
   KINDS_DE_MIDIA,
 } from "@/lib/jobs/kinds";
+import { limparArquivosDeAgendadas } from "@/lib/jobs/mensagem-agendada";
 import { agruparPorRaia } from "@/lib/jobs/numero-de-envio";
 import { executarJobComPosse, type Job } from "@/lib/jobs/worker";
 import { log } from "@/lib/log";
@@ -239,6 +240,10 @@ export async function executarPassagemDoMotor(
   // motor parado, ou seja, o diagnostico erraria justamente durante um
   // incidente do provedor.
   await baterPonto(admin, 0);
+
+  // Faxina dos arquivos de agendadas que nao vao mais sair: no maximo uma
+  // leitura a cada 10 minutos por instancia, e nunca lanca.
+  await limparArquivosDeAgendadas(admin);
 
   // Quatro claims em paralelo. O de gasto disputa com o de integracao a
   // trava da linha da clinica (skip locked): no pior caso a clinica espera

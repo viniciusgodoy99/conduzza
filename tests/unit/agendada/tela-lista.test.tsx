@@ -77,6 +77,7 @@ function agendada(campos: Partial<AgendadaDaLista> = {}): AgendadaDaLista {
     dispensadaEm: null,
     criadaEm: "2026-10-06T11:00:00.000Z",
     editadaEm: null,
+    midia: null,
     ...campos,
   };
 }

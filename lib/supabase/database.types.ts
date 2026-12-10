@@ -3432,6 +3432,9 @@ export type Database = {
           id: string
           job_id: string | null
           message_id: string | null
+          midia_mime: string | null
+          midia_nome: string | null
+          midia_tipo: string | null
           motivo: string | null
           situacao: string
           texto: string | null
@@ -3457,6 +3460,9 @@ export type Database = {
           id?: string
           job_id?: string | null
           message_id?: string | null
+          midia_mime?: string | null
+          midia_nome?: string | null
+          midia_tipo?: string | null
           motivo?: string | null
           situacao?: string
           texto?: string | null
@@ -3482,6 +3488,9 @@ export type Database = {
           id?: string
           job_id?: string | null
           message_id?: string | null
+          midia_mime?: string | null
+          midia_nome?: string | null
+          midia_tipo?: string | null
           motivo?: string | null
           situacao?: string
           texto?: string | null

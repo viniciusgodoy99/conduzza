@@ -3,6 +3,7 @@
 import { CircleAlert, Pencil, Send, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { ArquivoDaAgendada } from "@/components/atendimento/agendadas/arquivo-da-agendada";
 import { MarcadorDoNumero } from "@/components/shared/marcador-do-numero";
 import { DisabledWithHint } from "@/components/shared/permission-hint";
 import { StatusChip } from "@/components/shared/status-chip";
@@ -282,6 +283,8 @@ export function ItemDeAgendada({
             {linhaDoEstado}
           </p>
         ) : null}
+
+        {a.midia ? <ArquivoDaAgendada midia={a.midia} /> : null}
 
         {texto ? (
           <div className="grid gap-0.5">

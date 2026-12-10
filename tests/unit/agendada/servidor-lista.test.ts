@@ -217,6 +217,7 @@ describe("fetchMensagensAgendadas", () => {
       dispensadaEm: null,
       criadaEm: "2026-10-06T15:00:00+00:00",
       editadaEm: null,
+      midia: null,
     });
     expect(lista.itens[1]!.motivo).toBe("numero_desconectado");
     // Motivo fora da lista nunca chega a tela como codigo cru.

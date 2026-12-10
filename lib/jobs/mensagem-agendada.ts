@@ -2,13 +2,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { decidirEsperaDoCanal } from "@/lib/domain/espera-do-canal";
 import {
+  caminhoDoArquivoDaAgendada,
   decidirJanelaDaAgendada,
+  ehTipoDeMidiaDaAgendada,
   FOLGA_DA_JANELA_MS,
   prazoDaEsperaDaAgendada,
   prazoEfetivoDaAgendada,
 } from "@/lib/domain/mensagem-agendada";
 import {
   falhaPermiteRetry,
+  sendWhatsAppMedia,
   sendWhatsAppText,
 } from "@/lib/integrations/whatsapp/send";
 import { log } from "@/lib/log";
@@ -43,7 +46,9 @@ import type { Job, ResultadoDeJob } from "./worker";
 //   7. a conversa aberta do contato NESTE numero (sem atribuir ninguem: a
 //      conversa so fica com o assinante depois de sair, na reconciliacao)
 //   8. envio pelo trilho automatico, em nome do assinante (A1), sem derrubar
-//      o "Aguardando voce" e com o bloqueio na trilha sem pessoa
+//      o "Aguardando voce" e com o bloqueio na trilha sem pessoa. Com arquivo
+//      (dezembro de 2026), ele e lido do balde e a mensagem nasce com o id da
+//      agendada, que e o caminho do arquivo
 //
 // O termo da jornada NAO anda (A4): a agendada foi escrita antes. O texto
 // nunca vai para log nem para last_error: so codigos curtos saem daqui.
@@ -69,6 +74,9 @@ type AgendadaDoJob = {
   situacao: string;
   job_id: string | null;
   texto: string | null;
+  midia_tipo: string | null;
+  midia_mime: string | null;
+  midia_nome: string | null;
   enviar_em: string;
   criada_por: string;
   editada_por: string | null;
@@ -164,7 +172,7 @@ export async function executarMensagemAgendada(
   const { data: lida, error: erroAgendada } = await admin
     .from("mensagem_agendada")
     .select(
-      "situacao, job_id, texto, enviar_em, criada_por, editada_por, whatsapp_account_id, contact_id, clinic:clinic_id (timezone)",
+      "situacao, job_id, texto, midia_tipo, midia_mime, midia_nome, enviar_em, criada_por, editada_por, whatsapp_account_id, contact_id, clinic:clinic_id (timezone)",
     )
     .eq("clinic_id", job.clinic_id)
     .eq("id", agendadaId)
@@ -173,14 +181,17 @@ export async function executarMensagemAgendada(
     return { ok: false, erro: "leitura_falhou" };
   }
   const agendada = lida as AgendadaDoJob | null;
-  const texto = agendada?.texto;
+  // Com arquivo, o texto e a legenda e pode faltar; sem arquivo, e a mensagem.
+  const texto = agendada?.texto?.trim() ? agendada.texto : "";
+  const tipoDaMidia = ehTipoDeMidiaDaAgendada(agendada?.midia_tipo)
+    ? agendada.midia_tipo
+    : null;
   if (
     !agendada ||
     agendada.situacao !== "enviando" ||
     agendada.job_id !== job.id ||
     agendada.contact_id !== contactId ||
-    typeof texto !== "string" ||
-    !texto.trim()
+    (!texto && !tipoDaMidia)
   ) {
     return definitivo("agendada_encerrada");
   }
@@ -284,13 +295,13 @@ export async function executarMensagemAgendada(
   // 8. Envio. Assina quem editou por ultimo, senao quem criou (A1). Trilho
   // automatico com o espacamento de massa (anti-ban) e teto curto de espera:
   // o canal ocupado devolve o job sem reservar nada.
-  const resultado = await sendWhatsAppText(admin, {
+  const envio = {
     clinicId: job.clinic_id,
     conversationId,
     contactId,
     body: texto,
     authorUserId: agendada.editada_por ?? agendada.criada_por,
-    author: "usuario",
+    author: "usuario" as const,
     envioAutomatico: true,
     espacamentoMs: espacamentoDeMassaMs(),
     esperaMaximaMs: 3_000,
@@ -299,7 +310,36 @@ export async function executarMensagemAgendada(
     whatsappAccountId: numeroId,
     manterAguardando: true,
     trilhaDoSistema: true,
-  });
+  };
+  let resultado;
+  if (tipoDaMidia) {
+    // O arquivo ja esta em midia-conversas/<clinica>/<id da agendada>, e a
+    // mensagem nasce com esse id: a policy de leitura, a rota de midia e o
+    // apagar valem sem excecao nova.
+    const caminho = caminhoDoArquivoDaAgendada(job.clinic_id, agendadaId);
+    const download = await admin.storage
+      .from("midia-conversas")
+      .download(caminho);
+    if (download.error || !download.data) {
+      // Transiente ate prova em contrario: o balde fora do ar nao mata a
+      // agendada (as tentativas do job e o prazo de 12 horas decidem).
+      return { ok: false, erro: "anexo_ilegivel" };
+    }
+    const bytes = Buffer.from(await download.data.arrayBuffer());
+    resultado = await sendWhatsAppMedia(admin, {
+      ...envio,
+      messageId: agendadaId,
+      midia: {
+        tipo: tipoDaMidia,
+        base64: bytes.toString("base64"),
+        mimetype: agendada.midia_mime ?? "application/octet-stream",
+        nomeDoArquivo: agendada.midia_nome,
+        caminhoNoStorage: caminho,
+      },
+    });
+  } else {
+    resultado = await sendWhatsAppText(admin, envio);
+  }
 
   if (resultado.ok) {
     return { ok: true };
@@ -368,5 +408,68 @@ export async function fecharAgendadaDoJob(
       clinic_id: job.clinic_id,
       error_code: "excecao",
     });
+  }
+}
+
+/** No maximo uma limpeza a cada 10 minutos por instancia do motor. */
+const INTERVALO_DA_LIMPEZA_MS = 10 * 60_000;
+let ultimaLimpeza = 0;
+
+/**
+ * Tira do balde o arquivo da agendada que nao vai mais sair (excluida, ou
+ * nao enviada que alguem dispensou ou que a retencao de 30 dias dispensou).
+ * O banco nao apaga arquivo do Storage: quem apaga e o motor, por aqui. Se a
+ * mensagem chegou a nascer (envio sem confirmacao), o arquivo e dela e fica.
+ * NUNCA lanca: e faxina, e o que escapar fica para a proxima passagem.
+ *
+ * shortcut: roda de carona no motor, uma vez a cada 10 minutos por
+ * instancia; vira job proprio se o volume de agendadas com arquivo crescer.
+ */
+export async function limparArquivosDeAgendadas(
+  admin: SupabaseClient,
+  agora = Date.now(),
+): Promise<void> {
+  if (agora - ultimaLimpeza < INTERVALO_DA_LIMPEZA_MS) {
+    return;
+  }
+  ultimaLimpeza = agora;
+  try {
+    const { data: paradas } = await admin
+      .from("mensagem_agendada")
+      .select("id, clinic_id")
+      .not("midia_tipo", "is", null)
+      .or("situacao.eq.cancelada,dispensada_em.not.is.null")
+      .limit(50);
+    const linhas = (paradas ?? []) as { id: string; clinic_id: string }[];
+    if (linhas.length === 0) {
+      return;
+    }
+    const { data: mensagens, error } = await admin
+      .from("message")
+      .select("id")
+      .in(
+        "id",
+        linhas.map((linha) => linha.id),
+      );
+    if (error) {
+      return;
+    }
+    const comMensagem = new Set((mensagens ?? []).map((m) => m.id as string));
+    for (const linha of linhas) {
+      if (!comMensagem.has(linha.id)) {
+        const { error: erroAoRemover } = await admin.storage
+          .from("midia-conversas")
+          .remove([caminhoDoArquivoDaAgendada(linha.clinic_id, linha.id)]);
+        if (erroAoRemover) {
+          continue;
+        }
+      }
+      await admin
+        .from("mensagem_agendada")
+        .update({ midia_tipo: null, midia_mime: null, midia_nome: null })
+        .eq("id", linha.id);
+    }
+  } catch {
+    log.warn("agendada_limpeza_falhou", { error_code: "excecao" });
   }
 }

@@ -124,8 +124,33 @@ const dubles = vi.hoisted(() => ({
   listar: vi.fn(),
 }));
 
+// O balde, pelo cliente de service role (so o agendamento com arquivo usa).
+const balde = {
+  subidas: [] as { caminho: string; opcoes: Linha }[],
+  removidos: [] as string[],
+  erroAoSubir: null as { message: string } | null,
+};
+const admin = {
+  from: (tabela: string) => construtor(tabela),
+  storage: {
+    from: () => ({
+      upload: async (caminho: string, _bytes: unknown, opcoes: Linha) => {
+        balde.subidas.push({ caminho, opcoes });
+        return { error: balde.erroAoSubir };
+      },
+      remove: async (caminhos: string[]) => {
+        balde.removidos.push(...caminhos);
+        return { error: null };
+      },
+    }),
+  },
+};
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => cliente,
+}));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => admin,
 }));
 vi.mock("@/lib/auth/active-clinic", () => ({
   getSessionContext: async () => sessao,
@@ -147,6 +172,7 @@ vi.mock("@/lib/queries/mensagens-agendadas", () => ({
 
 const {
   agendarMensagemAction,
+  agendarMensagemComArquivoAction,
   cancelarAgendadasDaPessoaAction,
   dispensarAgendadaAction,
   editarAgendadaAction,
@@ -203,6 +229,9 @@ beforeEach(() => {
   dubles.leituras.length = 0;
   dubles.enviar.mockReset();
   dubles.listar.mockReset();
+  balde.subidas = [];
+  balde.removidos = [];
+  balde.erroAoSubir = null;
 });
 
 afterEach(() => {
@@ -517,6 +546,121 @@ describe("agendarMensagemAction", () => {
   });
 });
 
+// Dezembro de 2026 (pedido da clinica): a agendada leva um arquivo. Ele sobe
+// ANTES da linha, em <clinica>/<id da agendada>, sem regravar; o texto e a
+// legenda (nenhuma no audio); o que nao agendou nao deixa arquivo no balde.
+describe("agendarMensagemComArquivoAction", () => {
+  function formulario(arquivo: File, campos: Linha = {}) {
+    const dados = new FormData();
+    for (const [nome, valor] of Object.entries(pedido(campos))) {
+      dados.set(nome, String(valor));
+    }
+    dados.set("arquivo", arquivo);
+    return dados;
+  }
+  const PDF = new File(["%PDF"], "exame.pdf", { type: "application/pdf" });
+  const VOZ = new File(["a"], "nota-de-voz.webm", { type: "audio/webm" });
+
+  it("guarda o arquivo no caminho da agendada, sem regravar, e grava a linha com a legenda", async () => {
+    const resultado = await agendarMensagemComArquivoAction(formulario(PDF));
+    expect(resultado.ok).toBe(true);
+    expect(balde.subidas).toEqual([
+      {
+        caminho: `${CLINICA}/${AGENDADA}`,
+        opcoes: {
+          contentType: "application/pdf",
+          upsert: false,
+          cacheControl: "0",
+        },
+      },
+    ]);
+    const [insercao] = operacoes("mensagem_agendada", "insert");
+    expect(insercao!.valores).toMatchObject({
+      id: AGENDADA,
+      texto: TEXTO,
+      midia_tipo: "document",
+      midia_mime: "application/pdf",
+      midia_nome: "exame.pdf",
+    });
+    expect(balde.removidos).toEqual([]);
+  });
+
+  it("nota de voz: sai como ptt, sem texto e sem nome", async () => {
+    const dados = formulario(VOZ, { texto: "" });
+    dados.set("nota_de_voz", "1");
+    expect((await agendarMensagemComArquivoAction(dados)).ok).toBe(true);
+    const [insercao] = operacoes("mensagem_agendada", "insert");
+    expect(insercao!.valores).toMatchObject({
+      texto: null,
+      midia_tipo: "ptt",
+      midia_nome: null,
+    });
+  });
+
+  it("áudio com texto, tipo recusado, arquivo grande ou vazio: nada sobe e nada grava", async () => {
+    const grande = new File([new Uint8Array(3_800_001)], "g.pdf", {
+      type: "application/pdf",
+    });
+    const zip = new File(["x"], "a.zip", { type: "application/zip" });
+    const vazio = new File([], "v.pdf", { type: "application/pdf" });
+    for (const dados of [
+      formulario(VOZ),
+      formulario(grande),
+      formulario(zip),
+      formulario(vazio),
+    ]) {
+      expect((await agendarMensagemComArquivoAction(dados)).ok).toBe(false);
+    }
+    expect(balde.subidas).toEqual([]);
+    expect(operacoes("mensagem_agendada", "insert")).toEqual([]);
+  });
+
+  it("o id que já é de uma mensagem nunca alcança o arquivo dela", async () => {
+    responderCom({
+      "conversation:select": () => ({ data: CONVERSA_COMIGO, error: null }),
+      "message:select": () => ({ data: { id: AGENDADA }, error: null }),
+    });
+    expect((await agendarMensagemComArquivoAction(formulario(PDF))).ok).toBe(
+      false,
+    );
+    expect(balde.subidas).toEqual([]);
+    expect(operacoes("mensagem_agendada", "insert")).toEqual([]);
+  });
+
+  it("a linha não gravou: o arquivo que acabou de subir sai do balde", async () => {
+    responderCom({
+      "conversation:select": () => ({ data: CONVERSA_COMIGO, error: null }),
+      "mensagem_agendada:insert": () => ({
+        data: null,
+        error: {
+          code: "23514",
+          message: "Assuma a conversa antes de agendar.",
+        },
+      }),
+    });
+    expect((await agendarMensagemComArquivoAction(formulario(PDF))).ok).toBe(
+      false,
+    );
+    expect(balde.removidos).toEqual([`${CLINICA}/${AGENDADA}`]);
+  });
+
+  it("o balde recusou: nada grava; no duplo envio (já existe), a linha decide", async () => {
+    balde.erroAoSubir = { message: "falha de rede" };
+    expect(await agendarMensagemComArquivoAction(formulario(PDF))).toEqual({
+      ok: false,
+      error: "Não foi possível guardar o arquivo. Tente de novo.",
+    });
+    expect(operacoes("mensagem_agendada", "insert")).toEqual([]);
+
+    balde.erroAoSubir = { message: "The resource already exists" };
+    expect((await agendarMensagemComArquivoAction(formulario(PDF))).ok).toBe(
+      true,
+    );
+    // O arquivo nao subiu agora: nunca e removido por esta chamada.
+    expect(balde.removidos).toEqual([]);
+  });
+});
+
 describe("editarAgendadaAction", () => {
   const edicao = {
     id: AGENDADA,
@@ -596,6 +740,43 @@ describe("editarAgendadaAction", () => {
       }),
     ).toEqual({ ok: false, error: ERROS_DA_AGENDADA.horaPassada });
     expect(estado.ops).toEqual([]);
+  });
+});
+
+describe("agendada com arquivo: editar e enviar agora", () => {
+  it("editar: a legenda vazia vale e grava nulo", async () => {
+    responderCom({
+      "mensagem_agendada:select": () => ({
+        data: { midia_tipo: "ptt" },
+        error: null,
+      }),
+      "mensagem_agendada:update": () => ({
+        data: [{ id: AGENDADA }],
+        error: null,
+      }),
+    });
+    const resultado = await editarAgendadaAction({
+      id: AGENDADA,
+      texto: "  ",
+      data: "2026-10-08",
+      hora: "09:30",
+    });
+    expect(resultado).toEqual({ ok: true });
+    const [mudanca] = operacoes("mensagem_agendada", "update");
+    expect(mudanca!.valores).toMatchObject({ texto: null });
+  });
+
+  it("enviar agora: recusa antes de retirar, com a dica do botão", async () => {
+    responderCom({
+      "mensagem_agendada:select": () => ({
+        data: { texto: null, whatsapp_account_id: NUMERO, midia_tipo: "ptt" },
+        error: null,
+      }),
+    });
+    const resultado = await enviarAgendadaAgoraAction({ id: AGENDADA });
+    expect(resultado.ok).toBe(false);
+    expect(estado.rpcs).toEqual([]);
+    expect(dubles.enviar).not.toHaveBeenCalled();
   });
 });
 
@@ -928,7 +1109,7 @@ describe("enviarAgendadaAgoraAction", () => {
       expect(trilha()).toEqual([]);
       // A leitura e presa a clinica e a agendada, e so pede o texto.
       const [leitura] = operacoes("mensagem_agendada", "select");
-      expect(leitura!.colunas).toBe("texto, whatsapp_account_id");
+      expect(leitura!.colunas).toBe("texto, whatsapp_account_id, midia_tipo");
       expect(leitura!.filtros).toContainEqual(["eq", "clinic_id", CLINICA]);
       expect(leitura!.filtros).toContainEqual(["eq", "id", AGENDADA]);
     });

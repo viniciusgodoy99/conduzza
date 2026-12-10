@@ -6,6 +6,7 @@ import { corDoNumero } from "@/lib/domain/cor-do-numero";
 import {
   ehMotivoDaAgendada,
   ehSituacaoDaAgendada,
+  ehTipoDeMidiaDaAgendada,
   PERMANENCIA_DA_ENVIADA_MS,
   type AgendadaDaLista,
   type ConexaoDoNumeroDaAgendada,
@@ -30,7 +31,7 @@ export type ListaDeAgendadas = {
 };
 
 const SELECT_DA_AGENDADA =
-  "id, contact_id, whatsapp_account_id, conversation_id, texto, enviar_em, situacao, motivo, criada_por, editada_por, enviada_em, message_id, dispensada_em, criada_em, editada_em";
+  "id, contact_id, whatsapp_account_id, conversation_id, texto, enviar_em, situacao, motivo, criada_por, editada_por, enviada_em, message_id, dispensada_em, criada_em, editada_em, midia_tipo, midia_nome";
 
 /**
  * Teto de linhas. A lista ja e curta por construcao (10 ativas por contato,
@@ -58,6 +59,8 @@ type LinhaDaAgendada = {
   dispensada_em: string | null;
   criada_em: string;
   editada_em: string | null;
+  midia_tipo: string | null;
+  midia_nome: string | null;
 };
 
 function paraAgendadaDaLista(linha: LinhaDaAgendada): AgendadaDaLista | null {
@@ -80,6 +83,9 @@ function paraAgendadaDaLista(linha: LinhaDaAgendada): AgendadaDaLista | null {
     dispensadaEm: linha.dispensada_em,
     criadaEm: linha.criada_em,
     editadaEm: linha.editada_em,
+    midia: ehTipoDeMidiaDaAgendada(linha.midia_tipo)
+      ? { tipo: linha.midia_tipo, nome: linha.midia_nome }
+      : null,
   };
 }
 

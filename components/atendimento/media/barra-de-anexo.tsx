@@ -93,6 +93,14 @@ function tamanhoLegivel(bytes: number): string {
 export type PartesDoAnexo = {
   botoes: React.ReactNode;
   previa: React.ReactNode;
+  /** O arquivo escolhido, para o "Agendar mensagem" levar junto */
+  anexo: AnexoPendente | null;
+};
+
+export type AnexoPendente = {
+  arquivo: File;
+  legenda: string;
+  notaDeVoz: boolean;
 };
 
 export function BarraDeAnexo({
@@ -374,7 +382,8 @@ export function BarraDeAnexo({
     </div>
   );
 
-  return <>{children({ botoes, previa })}</>;
+  const anexo = escolhido ? { arquivo: escolhido, legenda, notaDeVoz } : null;
+  return <>{children({ botoes, previa, anexo })}</>;
 }
 
 /** Aceita o arquivo vindo de arrastar e soltar ou de colar. */

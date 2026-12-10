@@ -5,7 +5,15 @@ import { z } from "zod";
 import { getSessionContext } from "@/lib/auth/active-clinic";
 import { auditarLeituraDePaciente } from "@/lib/auth/read-audit";
 import {
+  MIMES_ACEITOS,
+  recusaPeloTamanho,
+  TETO_BYTES_DO_ARQUIVO,
+  TIPO_NAO_ACEITO,
+} from "@/lib/domain/arquivo-do-atendimento";
+import {
+  caminhoDoArquivoDaAgendada,
   DICAS_DA_AGENDADA,
+  ehTipoDeMidiaDaAgendada,
   ERROS_DA_AGENDADA,
   problemaNoTexto,
   tamanhoDoTexto,
@@ -17,6 +25,7 @@ import {
   fetchMensagensAgendadas,
   type ListaDeAgendadas,
 } from "@/lib/queries/mensagens-agendadas";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { enviarComoAtendente, type InboxActionResult } from "./actions";
@@ -106,6 +115,7 @@ const RECUSAS_DO_GATILHO = new Set([
   "Esta mensagem já começou a sair e não dá mais para excluir. Confira a conversa.",
   "Só uma mensagem que não saiu pode ser dispensada.",
   "Esta mensagem já começou a sair e a mudança não foi salva. Confira a conversa.",
+  "A legenda ficou longa demais.",
 ]);
 
 type ErroDoBanco = {
@@ -286,6 +296,64 @@ export async function listarAgendadasAction(
 export async function agendarMensagemAction(
   input: unknown,
 ): Promise<AgendarMensagemResult> {
+  return agendar(input, null);
+}
+
+/**
+ * Agenda uma mensagem COM arquivo (audio gravado, foto, PDF ou video; pedido
+ * da clinica, reuniao de novembro de 2026). Os campos sao os do
+ * agendarMensagemAction, mais `arquivo` e `nota_de_voz`; o texto vira a
+ * legenda (nenhuma no audio).
+ *
+ * O arquivo sobe pela Server Action, como no envio de arquivo: sessao,
+ * papel e posse da conversa conferidos ANTES de qualquer byte tocar o balde.
+ * Ele fica em midia-conversas/<clinica>/<id da agendada>, e esse id e o da
+ * mensagem que nasce no envio: ate la, a policy de leitura do balde nao
+ * mostra o arquivo a ninguem.
+ */
+export async function agendarMensagemComArquivoAction(
+  formulario: FormData,
+): Promise<AgendarMensagemResult> {
+  const arquivo = formulario.get("arquivo");
+  if (!(arquivo instanceof File) || arquivo.size === 0) {
+    return { ok: false, error: ERROS_DA_AGENDADA.semArquivo };
+  }
+  if (arquivo.size > TETO_BYTES_DO_ARQUIVO) {
+    return { ok: false, error: recusaPeloTamanho(arquivo.size) };
+  }
+  const tipoBase = MIMES_ACEITOS[arquivo.type];
+  if (!tipoBase) {
+    return { ok: false, error: TIPO_NAO_ACEITO };
+  }
+  const texto = (campo: string) => String(formulario.get(campo) ?? "");
+  return agendar(
+    {
+      id: texto("id"),
+      conversationId: texto("conversationId"),
+      texto: texto("texto"),
+      data: texto("data"),
+      hora: texto("hora"),
+    },
+    {
+      arquivo,
+      // Nota de voz vai como 'ptt', para chegar como audio tocavel.
+      tipo:
+        tipoBase === "audio" && formulario.get("nota_de_voz") === "1"
+          ? "ptt"
+          : tipoBase,
+    },
+  );
+}
+
+type ArquivoDaAgendada = {
+  arquivo: File;
+  tipo: "image" | "audio" | "ptt" | "video" | "document";
+};
+
+async function agendar(
+  input: unknown,
+  anexo: ArquivoDaAgendada | null,
+): Promise<AgendarMensagemResult> {
   const guard = await exigirQuemResponde();
   if ("error" in guard) {
     return { ok: false, error: guard.error };
@@ -295,7 +363,7 @@ export async function agendarMensagemAction(
     return { ok: false, error: ERROS_DA_AGENDADA.naoAgendou };
   }
   const dados = parsed.data;
-  const problema = problemaNoTexto(dados.texto);
+  const problema = problemaNoTexto(dados.texto, anexo?.tipo ?? null);
   if (problema) {
     return { ok: false, error: problema };
   }
@@ -337,6 +405,44 @@ export async function agendarMensagemAction(
     return { ok: false, error: ERROS_DA_AGENDADA.naoAgendou };
   }
 
+  // O arquivo e guardado ANTES da linha (a agendada nunca aponta para um
+  // arquivo que nao existe). O id vem do cliente: sem regravar (upsert
+  // false) e sem mensagem com esse id, ele nunca alcanca o arquivo de uma
+  // mensagem que ja existe. A leitura de message nao filtra a clinica de
+  // proposito: o id e chave primaria da tabela inteira, e a resposta so diz
+  // "nao foi possivel agendar".
+  const admin = anexo ? createAdminClient() : null;
+  const caminho = caminhoDoArquivoDaAgendada(guard.clinicId, dados.id);
+  let subiuAgora = false;
+  if (anexo && admin) {
+    const { data: jaEMensagem, error: erroDaMensagem } = await admin
+      .from("message")
+      .select("id")
+      .eq("id", dados.id)
+      .maybeSingle();
+    if (erroDaMensagem || jaEMensagem) {
+      return { ok: false, error: ERROS_DA_AGENDADA.naoAgendou };
+    }
+    const { error: erroUpload } = await admin.storage
+      .from("midia-conversas")
+      .upload(caminho, Buffer.from(await anexo.arquivo.arrayBuffer()), {
+        contentType: anexo.arquivo.type,
+        upsert: false,
+        cacheControl: "0",
+      });
+    // "Ja existe" e o duplo envio do dialogo: a linha decide logo abaixo.
+    subiuAgora = !erroUpload;
+    if (erroUpload && !/exist/i.test(erroUpload.message ?? "")) {
+      return { ok: false, error: ERROS_DA_AGENDADA.arquivoNaoGuardado };
+    }
+  }
+  // Arquivo de paciente sem linha apontando para ele nao fica no acervo.
+  const desfazerArquivo = async () => {
+    if (subiuAgora && admin) {
+      await admin.storage.from("midia-conversas").remove([caminho]);
+    }
+  };
+
   // Autoria, situacao e carimbos: o gatilho preenche com a sessao.
   const { error } = await supabase.from("mensagem_agendada").insert({
     id: dados.id,
@@ -344,13 +450,24 @@ export async function agendarMensagemAction(
     contact_id: conversa.contact_id,
     whatsapp_account_id: conversa.whatsapp_account_id,
     conversation_id: conversa.id,
-    texto,
+    texto: anexo && !texto ? null : texto,
     enviar_em: quando.enviarEm,
+    ...(anexo
+      ? {
+          midia_tipo: anexo.tipo,
+          midia_mime: anexo.arquivo.type,
+          midia_nome:
+            anexo.tipo === "document"
+              ? anexo.arquivo.name.slice(0, 255) || null
+              : null,
+        }
+      : {}),
   });
   if (error) {
     if (error.code === "23505") {
       const onde = `${error.message ?? ""} ${error.details ?? ""}`;
       if (onde.includes("mensagem_agendada_sem_duplicata")) {
+        await desfazerArquivo();
         return { ok: false, error: ERROS_DA_AGENDADA.duplicada };
       }
       // O mesmo id: o duplo envio do dialogo. Vale se a linha e de quem
@@ -373,8 +490,10 @@ export async function agendarMensagemAction(
       ) {
         return { ok: true, enviarEm: linha.enviar_em };
       }
+      await desfazerArquivo();
       return { ok: false, error: ERROS_DA_AGENDADA.naoAgendou };
     }
+    await desfazerArquivo();
     return {
       ok: false,
       error: mensagemDoErro(error, ERROS_DA_AGENDADA.naoAgendou),
@@ -423,10 +542,6 @@ export async function editarAgendadaAction(
     return { ok: false, error: EDICAO_FALHOU };
   }
   const dados = parsed.data;
-  const problema = problemaNoTexto(dados.texto);
-  if (problema) {
-    return { ok: false, error: problema };
-  }
   const quando = validarQuando({
     data: dados.data,
     hora: dados.hora,
@@ -436,13 +551,31 @@ export async function editarAgendadaAction(
   if (!quando.ok) {
     return { ok: false, error: quando.erro };
   }
-
   const supabase = await createClient();
+  // Com arquivo, o texto e a legenda (opcional; nenhuma no audio): a regra
+  // depende da linha, lida pela sessao (a RLS recorta).
+  const { data: daLinha } = await supabase
+    .from("mensagem_agendada")
+    .select("midia_tipo")
+    .eq("clinic_id", guard.clinicId)
+    .eq("id", dados.id)
+    .maybeSingle();
+  const midia = ehTipoDeMidiaDaAgendada(daLinha?.midia_tipo)
+    ? daLinha.midia_tipo
+    : null;
+  const problema = problemaNoTexto(dados.texto, midia);
+  if (problema) {
+    return { ok: false, error: problema };
+  }
+
   // Guardado pela situacao: se a planejadora pegou a agendada no meio do
   // caminho, zero linhas voltam e nada muda.
   const { data, error } = await supabase
     .from("mensagem_agendada")
-    .update({ texto: dados.texto.trim(), enviar_em: quando.enviarEm })
+    .update({
+      texto: midia && !dados.texto.trim() ? null : dados.texto.trim(),
+      enviar_em: quando.enviarEm,
+    })
     .eq("clinic_id", guard.clinicId)
     .eq("id", dados.id)
     .eq("situacao", "agendada")
@@ -581,7 +714,7 @@ export async function enviarAgendadaAgoraAction(
   // muda: a atendente tenta de novo.
   const { data: lida, error: erroDaLeitura } = await supabase
     .from("mensagem_agendada")
-    .select("texto, whatsapp_account_id")
+    .select("texto, whatsapp_account_id, midia_tipo")
     .eq("clinic_id", guard.clinicId)
     .eq("id", id)
     .maybeSingle();
@@ -591,7 +724,13 @@ export async function enviarAgendadaAgoraAction(
   const atual = lida as {
     texto: string | null;
     whatsapp_account_id: string | null;
+    midia_tipo: string | null;
   } | null;
+  // Com arquivo, a agendada so sai na hora marcada (a mesma regra do botao,
+  // acoesDoItem): retirar aqui mandaria o texto sem o arquivo.
+  if (atual?.midia_tipo) {
+    return { ok: false, error: DICAS_DA_AGENDADA.enviarAgoraComArquivo };
+  }
   if (typeof atual?.texto === "string") {
     const tamanho = tamanhoDoTexto(atual.texto.trim());
     if (tamanho > TEXTO_MAXIMO_DA_AGENDADA) {

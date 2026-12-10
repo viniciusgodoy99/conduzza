@@ -128,6 +128,8 @@ type OrigemDoAgendamento = {
   contactId: string;
   /** o texto veio do campo do compositor (que esvazia no ok) */
   doCompositor: boolean;
+  /** o agendamento levou o arquivo anexado (a previa dele sai no ok) */
+  comArquivo: boolean;
 };
 
 // Tela 1, Atendimento (design system Conduzza, docs/06 secao 5.3): lista
@@ -704,6 +706,7 @@ export function InboxClient({
     pedido: PedidoDeAgendada;
     origem: OrigemDoAgendamento;
   } | null>(null);
+  const [anexoAgendadoEm, setAnexoAgendadoEm] = useState(0);
   // O rascunho vigente, para o "Enviar agora" que falhou devolver o texto ao
   // campo sem passar por cima do que a pessoa escreveu depois.
   const rascunho = useRef({ texto, modo, citando });
@@ -1074,6 +1077,7 @@ export function InboxClient({
         conversationId: conversa.id,
         contactId: conversa.contact.id,
         doCompositor,
+        comArquivo: pedido.tipo === "agendar" && pedido.anexo !== null,
       },
     });
   };
@@ -1099,6 +1103,11 @@ export function InboxClient({
     ) {
       setTexto("");
       setCitando(null);
+    }
+    if (origem.comArquivo) {
+      // O compositor de outra conversa e outro (key): o carimbo so tira a
+      // previa de quem ainda mostra este arquivo.
+      setAnexoAgendadoEm(Date.now());
     }
     toast.success(textoDoSucessoDoAgendamento(conclusao.enviarEm, timezone));
     if (conclusao.tipo === "agendar") {
@@ -1359,7 +1368,7 @@ export function InboxClient({
                         texto: agendada.texto ?? "",
                         substitui: agendada.id,
                         semCitacao: false,
-                        comAnexo: false,
+                        anexo: null,
                       },
                       false,
                     )
@@ -1415,18 +1424,21 @@ export function InboxClient({
                   nomeDaClinica={nomeDaClinica}
                   agendamento={{
                     estado: estadoDasAgendadas,
-                    aoAgendar: ({ semCitacao, comAnexo }) =>
+                    anexoAgendadoEm,
+                    // Com arquivo, o texto do dialogo e a legenda dele, e o
+                    // campo de escrever fica como esta.
+                    aoAgendar: ({ semCitacao, anexo }) =>
                       abrirAgendamento(
                         selected,
                         {
                           tipo: "agendar",
                           conversationId: selected.id,
-                          texto,
+                          texto: anexo ? anexo.legenda : texto,
                           substitui: null,
                           semCitacao,
-                          comAnexo,
+                          anexo,
                         },
-                        true,
+                        anexo === null,
                       ),
                   }}
                 />

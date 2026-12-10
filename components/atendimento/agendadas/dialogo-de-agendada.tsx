@@ -8,9 +8,12 @@ import { z } from "zod";
 
 import {
   agendarMensagemAction,
+  agendarMensagemComArquivoAction,
   editarAgendadaAction,
 } from "@/app/(app)/atendimento/agendadas-actions";
+import { ArquivoDaAgendada } from "@/components/atendimento/agendadas/arquivo-da-agendada";
 import { horaNaClinica } from "@/components/atendimento/fuso-da-clinica";
+import type { AnexoPendente } from "@/components/atendimento/media/barra-de-anexo";
 import { Aviso } from "@/components/shared/aviso";
 import { MarcadorDoNumero } from "@/components/shared/marcador-do-numero";
 import { Button } from "@/components/ui/button";
@@ -41,13 +44,16 @@ import {
   descricaoDaEdicao,
   descricaoDoAgendamento,
   ERROS_DA_AGENDADA,
+  LEGENDA_MAXIMA_DA_AGENDADA,
   limitesDaData,
+  midiaSemLegenda,
   problemaNoTexto,
   tamanhoDoTexto,
   TEXTO_MAXIMO_DA_AGENDADA,
   textoDaPreviaDoAgendamento,
   validarQuando,
   type AgendadaDaLista,
+  type MidiaDaAgendada,
 } from "@/lib/domain/mensagem-agendada";
 import { cn } from "@/lib/utils";
 
@@ -83,8 +89,8 @@ export type PedidoDeAgendada =
       substitui: string | null;
       /** havia citacao pendurada no compositor */
       semCitacao: boolean;
-      /** havia arquivo anexado no compositor */
-      comAnexo: boolean;
+      /** o arquivo anexado no compositor: sai junto, com o texto de legenda */
+      anexo: AnexoPendente | null;
     }
   | { tipo: "editar"; agendada: AgendadaDaLista };
 
@@ -106,6 +112,20 @@ export type DialogoDeAgendadaProps = {
   /** O numero da conversa, so com mais de um numero ativo */
   numero: NumeroDoAgendamento | null;
 };
+
+/** O formulario do agendamento com arquivo (a Server Action recebe FormData). */
+export function dadosDoArquivo(
+  anexo: AnexoPendente,
+  campos: Record<"id" | "conversationId" | "texto" | "data" | "hora", string>,
+): FormData {
+  const dados = new FormData();
+  for (const [nome, valor] of Object.entries(campos)) {
+    dados.set(nome, valor);
+  }
+  dados.set("arquivo", anexo.arquivo);
+  dados.set("nota_de_voz", anexo.notaDeVoz ? "1" : "0");
+  return dados;
+}
 
 /**
  * O pedido de fechar (Esc, clique fora, X) vale? Nao enquanto a Server
@@ -155,18 +175,42 @@ export function DialogoDeAgendada(props: DialogoDeAgendadaProps) {
   );
 }
 
-const valoresSchema = z.object({
-  texto: z.string().superRefine((texto, ctx) => {
-    const problema = problemaNoTexto(texto);
-    if (problema) {
-      ctx.addIssue({ code: "custom", message: problema });
-    }
-  }),
-  data: z.string().trim().min(1, ERROS_DA_AGENDADA.semData),
-  hora: z.string().trim().min(1, ERROS_DA_AGENDADA.semHora),
-});
+/** Com arquivo, o texto e a legenda: opcional, e nenhuma no audio. */
+const valoresSchema = (midia: MidiaDaAgendada["tipo"] | null) =>
+  z.object({
+    texto: z.string().superRefine((texto, ctx) => {
+      const problema = problemaNoTexto(texto, midia);
+      if (problema) {
+        ctx.addIssue({ code: "custom", message: problema });
+      }
+    }),
+    data: z.string().trim().min(1, ERROS_DA_AGENDADA.semData),
+    hora: z.string().trim().min(1, ERROS_DA_AGENDADA.semHora),
+  });
 
-type Valores = z.infer<typeof valoresSchema>;
+type Valores = z.infer<ReturnType<typeof valoresSchema>>;
+
+/** O arquivo do pedido, como a lista o mostra (icone e nome). */
+export function midiaDoPedido(pedido: PedidoDeAgendada): MidiaDaAgendada | null {
+  if (pedido.tipo === "editar") {
+    return pedido.agendada.midia;
+  }
+  const anexo = pedido.anexo;
+  if (!anexo) {
+    return null;
+  }
+  const tipo = anexo.arquivo.type;
+  if (tipo.startsWith("audio/")) {
+    return { tipo: anexo.notaDeVoz ? "ptt" : "audio", nome: null };
+  }
+  if (tipo.startsWith("image/")) {
+    return { tipo: "image", nome: null };
+  }
+  if (tipo.startsWith("video/")) {
+    return { tipo: "video", nome: null };
+  }
+  return { tipo: "document", nome: anexo.arquivo.name };
+}
 
 /** Em qual campo o erro de validarQuando aparece. */
 export function campoDoErroDeQuando(
@@ -214,16 +258,21 @@ function ConteudoDoDialogo({
     return () => window.clearInterval(relogio);
   }, []);
   const [erro, setErro] = useState<string | null>(null);
+  const midia = midiaDoPedido(pedido);
+  const semTexto = midia !== null && midiaSemLegenda(midia.tipo);
+  const tetoDoTexto = midia
+    ? LEGENDA_MAXIMA_DA_AGENDADA
+    : TEXTO_MAXIMO_DA_AGENDADA;
 
   const form = useForm<Valores>({
-    resolver: zodResolver(valoresSchema),
+    resolver: zodResolver(valoresSchema(midia?.tipo ?? null)),
     defaultValues: editando
       ? {
           texto: pedido.agendada.texto ?? "",
           data: diaCivil(timezone, new Date(pedido.agendada.enviarEm)),
           hora: horaNaClinica(pedido.agendada.enviarEm, timezone),
         }
-      : { texto: pedido.texto, data: "", hora: "" },
+      : { texto: semTexto ? "" : pedido.texto, data: "", hora: "" },
   });
   const enviando = form.formState.isSubmitting;
   useEffect(() => {
@@ -268,14 +317,24 @@ function ConteudoDoDialogo({
     try {
       const resultado =
         pedido.tipo === "agendar"
-          ? await agendarMensagemAction({
-              id: idNovo,
-              conversationId: pedido.conversationId,
-              texto: corpo,
-              data: valores.data,
-              hora: valores.hora,
-              ...(pedido.substitui ? { substitui: pedido.substitui } : {}),
-            })
+          ? pedido.anexo
+            ? await agendarMensagemComArquivoAction(
+                dadosDoArquivo(pedido.anexo, {
+                  id: idNovo,
+                  conversationId: pedido.conversationId,
+                  texto: corpo,
+                  data: valores.data,
+                  hora: valores.hora,
+                }),
+              )
+            : await agendarMensagemAction({
+                id: idNovo,
+                conversationId: pedido.conversationId,
+                texto: corpo,
+                data: valores.data,
+                hora: valores.hora,
+                ...(pedido.substitui ? { substitui: pedido.substitui } : {}),
+              })
           : await editarAgendadaAction({
               id: pedido.agendada.id,
               texto: corpo,
@@ -343,12 +402,14 @@ function ConteudoDoDialogo({
             submeter();
           }}
         >
+          {midia ? <ArquivoDaAgendada midia={midia} /> : null}
+
           <FormField
             control={form.control}
             name="texto"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel>Mensagem</FormLabel>
+              <FormItem className={semTexto ? "hidden" : undefined}>
+                <FormLabel>{midia ? "Legenda (opcional)" : "Mensagem"}</FormLabel>
                 <FormControl>
                   <Textarea
                     {...field}
@@ -373,12 +434,12 @@ function ConteudoDoDialogo({
                 <FormDescription
                   className={cn(
                     "justify-self-end cz-num text-[12px]",
-                    tamanho > TEXTO_MAXIMO_DA_AGENDADA
+                    tamanho > tetoDoTexto
                       ? "font-semibold text-alert-text"
                       : "text-text-secondary",
                   )}
                 >
-                  {tamanho} de {TEXTO_MAXIMO_DA_AGENDADA}
+                  {tamanho} de {tetoDoTexto}
                 </FormDescription>
                 <FormMessage className="text-[13px]" />
               </FormItem>
@@ -475,11 +536,6 @@ function ConteudoDoDialogo({
           {pedido.tipo === "agendar" && pedido.semCitacao ? (
             <Aviso tom="info" role="note">
               A mensagem agendada sai sem a citação.
-            </Aviso>
-          ) : null}
-          {pedido.tipo === "agendar" && pedido.comAnexo ? (
-            <Aviso tom="info" role="note">
-              Só o texto é agendado, sem o anexo.
             </Aviso>
           ) : null}
           {quaseSaindo ? (

@@ -275,7 +275,71 @@ export type AgendadaDaLista = {
   dispensadaEm: string | null;
   criadaEm: string;
   editadaEm: string | null;
+  /** O arquivo que sai junto (um so); o texto vira a legenda dele */
+  midia: MidiaDaAgendada | null;
 };
+
+/** Os tipos de arquivo de uma agendada (o CHECK midia_da_agendada). */
+export const TIPOS_DE_MIDIA_DA_AGENDADA = [
+  "image",
+  "audio",
+  "ptt",
+  "video",
+  "document",
+] as const;
+
+export type TipoDeMidiaDaAgendada = (typeof TIPOS_DE_MIDIA_DA_AGENDADA)[number];
+
+export type MidiaDaAgendada = {
+  tipo: TipoDeMidiaDaAgendada;
+  /** O nome do arquivo, so no documento */
+  nome: string | null;
+};
+
+/** A legenda de um arquivo no WhatsApp (o mesmo teto do envio de arquivo). */
+export const LEGENDA_MAXIMA_DA_AGENDADA = 1024;
+
+export function ehTipoDeMidiaDaAgendada(
+  valor: unknown,
+): valor is TipoDeMidiaDaAgendada {
+  return (
+    typeof valor === "string" &&
+    (TIPOS_DE_MIDIA_DA_AGENDADA as readonly string[]).includes(valor)
+  );
+}
+
+/** Audio nao mostra legenda no WhatsApp: ele e agendado sem texto. */
+export function midiaSemLegenda(tipo: TipoDeMidiaDaAgendada): boolean {
+  return tipo === "audio" || tipo === "ptt";
+}
+
+/** Como a lista e o dialogo chamam o arquivo. */
+export function rotuloDaMidia(midia: MidiaDaAgendada): string {
+  switch (midia.tipo) {
+    case "ptt":
+      return "Nota de voz";
+    case "audio":
+      return "Áudio";
+    case "image":
+      return "Foto";
+    case "video":
+      return "Vídeo";
+    default:
+      return midia.nome?.trim() || "Documento";
+  }
+}
+
+/**
+ * O caminho do arquivo no balde midia-conversas: o id da agendada e o id da
+ * mensagem que nasce no envio, e a policy de leitura do balde casa o segundo
+ * segmento com message.id.
+ */
+export function caminhoDoArquivoDaAgendada(
+  clinicId: string,
+  agendadaId: string,
+): string {
+  return `${clinicId}/${agendadaId}`;
+}
 
 export type ConexaoDoNumeroDaAgendada = {
   nome: string;
@@ -490,6 +554,11 @@ export const DICAS_DA_AGENDADA = {
     `O número${nome ? ` ${nome}` : ""} foi removido. Para agendar de novo, use a conversa de outro número.`,
   agendarComErroNaLista:
     "Confira as mensagens agendadas antes de agendar outra.",
+  /** Com arquivo, a agendada so sai na hora marcada (limite da primeira versao). */
+  enviarAgoraComArquivo:
+    "Mensagem com arquivo sai só na hora marcada. Para enviar agora, exclua e mande o arquivo pela conversa.",
+  agendarDeNovoComArquivo:
+    "Para agendar de novo, anexe o arquivo na conversa e use Agendar mensagem.",
 } as const;
 
 export type ContextoDasAcoesDaAgendada = {
@@ -555,7 +624,7 @@ export function acoesDoItem(
     c.estado === "agendada" ? acaoDeEnviarAgora(a, c) : OCULTA;
 
   const agendarDeNovo =
-    c.estado === "nao_enviada" ? acaoDeAgendarDeNovo(c) : OCULTA;
+    c.estado === "nao_enviada" ? acaoDeAgendarDeNovo(a, c) : OCULTA;
 
   const dispensar =
     c.estado === "nao_enviada" || c.estado === "nao_confirmada"
@@ -571,6 +640,9 @@ function acaoDeEnviarAgora(
 ): Acao {
   if (!c.podeEscrever) {
     return acao(false, DICAS_DA_AGENDADA.soAcompanha);
+  }
+  if (a.midia) {
+    return acao(false, DICAS_DA_AGENDADA.enviarAgoraComArquivo);
   }
   // Sem o numero da conversa aberta (nao veio, ou veio nulo), vale o
   // contrato basico: conversaComigo e o status decidem.
@@ -618,9 +690,15 @@ function acaoDeEnviarAgora(
  * conversa de outro numero (e nao para "assuma a conversa", que nao leva a
  * lugar nenhum).
  */
-function acaoDeAgendarDeNovo(c: ContextoDasAcoesDaAgendada): Acao {
+function acaoDeAgendarDeNovo(
+  a: AgendadaDaLista,
+  c: ContextoDasAcoesDaAgendada,
+): Acao {
   if (!c.podeEscrever) {
     return acao(false, DICAS_DA_AGENDADA.soAcompanha);
+  }
+  if (a.midia) {
+    return acao(false, DICAS_DA_AGENDADA.agendarDeNovoComArquivo);
   }
   const numeroDaConversa =
     typeof c.numeroDaConversa === "string"
@@ -784,6 +862,11 @@ export const ERROS_DA_AGENDADA = {
     "Este contato não autorizou receber mensagens. Registre a autorização na ficha antes de agendar.",
   duplicada: "Já existe uma mensagem igual agendada para essa hora.",
   naoAgendou: "Não foi possível agendar. O texto continua aqui.",
+  /** Com arquivo: audio nao leva texto, e a legenda tem o teto do WhatsApp. */
+  audioSemTexto: "O áudio sai sem texto. Apague o texto ou agende ele à parte.",
+  legendaLonga: "A legenda ficou longa demais.",
+  semArquivo: "Escolha um arquivo para agendar.",
+  arquivoNaoGuardado: "Não foi possível guardar o arquivo. Tente de novo.",
   edicaoPerdeuACorrida:
     "Esta mensagem já começou a sair e a mudança não foi salva. Confira a conversa.",
   exclusaoPerdeuACorrida:
@@ -865,9 +948,26 @@ export function tamanhoDoTexto(texto: string): number {
   return texto.length;
 }
 
-/** null quando o texto serve; senao, a frase do erro. */
-export function problemaNoTexto(texto: string): string | null {
+/**
+ * null quando o texto serve; senao, a frase do erro. Com arquivo, o texto e
+ * a legenda: opcional, ate 1024, e nenhuma no audio.
+ */
+export function problemaNoTexto(
+  texto: string,
+  midia: TipoDeMidiaDaAgendada | null = null,
+): string | null {
   const aparado = texto.trim();
+  if (midia) {
+    if (!aparado) {
+      return null;
+    }
+    if (midiaSemLegenda(midia)) {
+      return ERROS_DA_AGENDADA.audioSemTexto;
+    }
+    return tamanhoDoTexto(aparado) > LEGENDA_MAXIMA_DA_AGENDADA
+      ? ERROS_DA_AGENDADA.legendaLonga
+      : null;
+  }
   if (!aparado) {
     return ERROS_DA_AGENDADA.semTexto;
   }

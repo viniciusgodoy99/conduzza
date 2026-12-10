@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
   acoesDoItem,
   agendadasKeys,
+  caminhoDoArquivoDaAgendada,
+  rotuloDaMidia,
   assinanteDaAgendada,
   assinaturaDoItem,
   atalhosDeData,
@@ -94,6 +96,7 @@ function agendada(campos: Partial<AgendadaDaLista> = {}): AgendadaDaLista {
     dispensadaEm: null,
     criadaEm: "2026-10-06T13:00:00.000Z", // hoje 10:00
     editadaEm: null,
+    midia: null,
     ...campos,
   };
 }
@@ -786,6 +789,49 @@ describe("acoesDoItem (A1 e as dicas)", () => {
     visivel: true,
     habilitada: false,
     dica,
+  });
+
+  // Dezembro de 2026: com arquivo, a agendada so sai na hora marcada. Editar
+  // (hora e legenda), excluir e dispensar continuam.
+  it("com arquivo: Enviar agora e Agendar de novo ficam à vista, desabilitados, com a dica", () => {
+    const midia = { tipo: "ptt", nome: null } as const;
+    const antes = acoes("agendada", {}, { midia });
+    expect(antes.enviarAgora).toEqual(
+      travada(DICAS_DA_AGENDADA.enviarAgoraComArquivo),
+    );
+    expect(antes.editar).toEqual(livre);
+    expect(antes.excluir).toEqual(livre);
+    const depois = acoes("nao_enviada", {}, { midia });
+    expect(depois.agendarDeNovo).toEqual(
+      travada(DICAS_DA_AGENDADA.agendarDeNovoComArquivo),
+    );
+    expect(depois.dispensar).toEqual(livre);
+    for (const dica of [
+      DICAS_DA_AGENDADA.enviarAgoraComArquivo,
+      DICAS_DA_AGENDADA.agendarDeNovoComArquivo,
+    ]) {
+      expect(dica).not.toMatch(/[—–]/);
+    }
+  });
+
+  it("com arquivo, o texto é a legenda: opcional, até 1024, e nenhuma no áudio", () => {
+    expect(problemaNoTexto("", "image")).toBeNull();
+    expect(problemaNoTexto("  ", "ptt")).toBeNull();
+    expect(problemaNoTexto("oi", "ptt")).toBe(ERROS_DA_AGENDADA.audioSemTexto);
+    expect(problemaNoTexto("oi", "audio")).toBe(
+      ERROS_DA_AGENDADA.audioSemTexto,
+    );
+    expect(problemaNoTexto("a".repeat(1024), "document")).toBeNull();
+    expect(problemaNoTexto("a".repeat(1025), "document")).toBe(
+      ERROS_DA_AGENDADA.legendaLonga,
+    );
+    // Sem arquivo, a regra de sempre.
+    expect(problemaNoTexto("")).toBe(ERROS_DA_AGENDADA.semTexto);
+    expect(rotuloDaMidia({ tipo: "document", nome: "exame.pdf" })).toBe(
+      "exame.pdf",
+    );
+    expect(rotuloDaMidia({ tipo: "ptt", nome: null })).toBe("Nota de voz");
+    expect(caminhoDoArquivoDaAgendada("c", "a")).toBe("c/a");
   });
 
   it("SO_ACOMPANHA é o mesmo texto do compositor", () => {

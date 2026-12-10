@@ -3,6 +3,12 @@
 import { z } from "zod";
 
 import { getSessionContext } from "@/lib/auth/active-clinic";
+import {
+  MIMES_ACEITOS,
+  recusaPeloTamanho,
+  TETO_BYTES_DO_ARQUIVO,
+  TIPO_NAO_ACEITO,
+} from "@/lib/domain/arquivo-do-atendimento";
 import { canEdit } from "@/lib/domain/permissions";
 import { envioCertamenteNaoSaiu } from "@/lib/integrations/whatsapp/falhas-do-envio";
 import {
@@ -397,27 +403,6 @@ function moverPorTermoDaClinica(params: {
   }
 }
 
-// Tipos que a clinica pode mandar ao paciente, e o teto de cada um.
-//
-// O teto NAO e preferencia: o corpo da Server Action e limitado pela
-// plataforma, e um arquivo acima disso e recusado ANTES de chegar aqui, sem
-// mensagem de erro util. Barrar no cliente e aqui deixa o motivo explicito.
-const TETO_BYTES = 3_800_000;
-
-const MIMES_ACEITOS: Record<string, "image" | "audio" | "document" | "video"> =
-  {
-    "image/jpeg": "image",
-    "image/png": "image",
-    "image/webp": "image",
-    "image/gif": "image",
-    "audio/mpeg": "audio",
-    "audio/mp4": "audio",
-    "audio/ogg": "audio",
-    "audio/webm": "audio",
-    "video/mp4": "video",
-    "application/pdf": "document",
-  };
-
 /**
  * Envia um arquivo ao paciente.
  *
@@ -443,19 +428,12 @@ export async function enviarArquivoAction(
   if (!(arquivo instanceof File) || arquivo.size === 0) {
     return { ok: false, error: "Escolha um arquivo para enviar." };
   }
-  if (arquivo.size > TETO_BYTES) {
-    const mb = (arquivo.size / 1_000_000).toFixed(1);
-    return {
-      ok: false,
-      error: `O arquivo tem ${mb} MB e o limite é de 3,8 MB. Reduza o tamanho e tente de novo.`,
-    };
+  if (arquivo.size > TETO_BYTES_DO_ARQUIVO) {
+    return { ok: false, error: recusaPeloTamanho(arquivo.size) };
   }
   const tipoBase = MIMES_ACEITOS[arquivo.type];
   if (!tipoBase) {
-    return {
-      ok: false,
-      error: "Este tipo de arquivo não pode ser enviado pelo WhatsApp.",
-    };
+    return { ok: false, error: TIPO_NAO_ACEITO };
   }
   if (legenda.length > 1024) {
     return { ok: false, error: "A legenda ficou longa demais." };

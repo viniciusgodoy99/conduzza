@@ -59,8 +59,10 @@ import {
 } from "@/components/atendimento/agendadas/confirmacoes-da-agendada";
 import {
   campoDoErroDeQuando,
+  dadosDoArquivo,
   DialogoDeAgendada,
   fechamentoPermitido,
+  midiaDoPedido,
   type PedidoDeAgendada,
 } from "@/components/atendimento/agendadas/dialogo-de-agendada";
 import { AgendadasDaPessoa } from "@/components/configuracoes/lista-equipe";
@@ -104,6 +106,7 @@ function agendada(campos: Partial<AgendadaDaLista> = {}): AgendadaDaLista {
     dispensadaEm: null,
     criadaEm: "2026-10-06T11:00:00.000Z",
     editadaEm: null,
+    midia: null,
     ...campos,
   };
 }
@@ -114,7 +117,7 @@ const AGENDAR: PedidoDeAgendada = {
   texto: "Bom dia! 😀",
   substitui: null,
   semCitacao: false,
-  comAnexo: false,
+  anexo: null,
 };
 
 function dialogo(
@@ -199,12 +202,49 @@ describe("dialogo Agendar mensagem (4.2)", () => {
     expect(html).not.toContain("horário da clínica");
   });
 
-  it("os avisos do que fica para tras: citacao e arquivo", () => {
-    const html = dialogo({ ...AGENDAR, semCitacao: true, comAnexo: true });
+  it("o aviso do que fica para tras: a citacao", () => {
+    const html = dialogo({ ...AGENDAR, semCitacao: true });
     expect(html).toContain("A mensagem agendada sai sem a citação.");
-    expect(html).toContain(
-      "Só o texto é agendado, sem o anexo.",
+  });
+
+  // Dezembro de 2026: o arquivo anexado sai junto. O dialogo mostra o
+  // arquivo, o texto vira a legenda (nenhuma no audio) e o aviso antigo
+  // ("Só o texto é agendado") saiu.
+  it("com arquivo: o nome dele, a legenda opcional e nenhum aviso de perda", () => {
+    const pdf = new File(["x"], "exame.pdf", { type: "application/pdf" });
+    const html = dialogo({
+      ...AGENDAR,
+      texto: "Segue o exame",
+      anexo: { arquivo: pdf, legenda: "Segue o exame", notaDeVoz: false },
+    });
+    expect(html).toContain("exame.pdf");
+    expect(html).toContain("Legenda (opcional)");
+    expect(html).toContain("de 1024");
+    expect(html).not.toContain("Só o texto é agendado");
+  });
+
+  it("com nota de voz: o campo de texto some", () => {
+    const audio = new File(["x"], "nota-de-voz.webm", { type: "audio/webm" });
+    const pedido: PedidoDeAgendada = {
+      ...AGENDAR,
+      anexo: { arquivo: audio, legenda: "", notaDeVoz: true },
+    };
+    expect(midiaDoPedido(pedido)).toEqual({ tipo: "ptt", nome: null });
+    const html = dialogo(pedido);
+    expect(html).toContain("Nota de voz");
+    expect(html).toMatch(/class="[^"]*hidden[^"]*"[^>]*>\s*<label[^>]*>Legenda/);
+  });
+
+  it("o formulario do arquivo leva os campos, o arquivo e a nota de voz", () => {
+    const audio = new File(["x"], "nota-de-voz.webm", { type: "audio/webm" });
+    const dados = dadosDoArquivo(
+      { arquivo: audio, legenda: "", notaDeVoz: true },
+      { id: "i", conversationId: "c", texto: "", data: "2026-12-11", hora: "09:00" },
     );
+    expect(dados.get("id")).toBe("i");
+    expect(dados.get("hora")).toBe("09:00");
+    expect(dados.get("nota_de_voz")).toBe("1");
+    expect(dados.get("arquivo")).toBeInstanceOf(File);
   });
 
   it("sem citacao nem arquivo, nenhum aviso", () => {
