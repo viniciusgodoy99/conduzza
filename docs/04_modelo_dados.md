@@ -5495,7 +5495,7 @@ Ensaio na produção (transação desfeita): 90 ms para criar e 110 ms para ler 
 
 Ensaio na produção (transação desfeita): 67 ms; entra, repete sem erro, reentra depois de inativo, vê os contatos da clínica pela RLS; conta comum e anônimo recusados (42501), também com a marca ligada à mão (a RLS de `clinic_member` barra); sem a marca, o vínculo de super admin continua barrado (CZSA1).
 
-## 57. Mensagem agendada com arquivo (pedido da clínica, aprovado pelo dono em 10/12/2026; migration `20261210100000_mensagem_agendada_com_arquivo.sql`, ENSAIO OK em 111 ms; **ainda não aplicada na produção**)
+## 57. Mensagem agendada com arquivo (pedido da clínica, aprovado pelo dono em 10/12/2026; migration `20261210100000_mensagem_agendada_com_arquivo.sql`, ENSAIO OK em 111 ms; **aplicada na produção em 10/12/2026**, com o ok do dono, em 244 ms, antes do código)
 
 | Onde | O que muda |
 |---|---|
@@ -5505,8 +5505,12 @@ Ensaio na produção (transação desfeita): 67 ms; entra, repete sem erro, reen
 
 Ordem: a migration antes do código. Ensaio na produção (transação desfeita), com a sessão de uma atendente: só arquivo aceito; arquivo não muda pela sessão (42501); legenda de 1025 recusada, curta e nula aceitas; vazia e arquivo pela metade recusados; a excluída guarda as colunas até a faxina, e o motor zera. Corpo anterior em `supabase/operacao/rollback/`.
 
-## 58. O sinal `equipe_pelo_whatsapp` no Painel geral (decisão do dono de 10/12/2026; migration `20261210110000_painel_equipe_pelo_whatsapp.sql`, ENSAIO OK em 76 ms; **ainda não aplicada na produção**)
+## 58. O sinal `equipe_pelo_whatsapp` no Painel geral (decisão do dono de 10/12/2026; migration `20261210110000_painel_equipe_pelo_whatsapp.sql`, ENSAIO OK em 76 ms; **aplicada na produção em 10/12/2026**, com o ok do dono, em 292 ms, depois do código)
 
 `painel_cs_das_clinicas` ganha o oitavo sinal, `equipe_pelo_whatsapp` (nível `atencao`, `quantidade` = mensagens da equipe direto pelo WhatsApp em 30 dias): aceso quando `pelo_whatsapp > pelo_sistema`, lidos de `mensagens_da_equipe_no_painel()` (um lugar só para a conta). A saúde continua saindo de "tem sinal". Trechos `[equipe pelo whatsapp]`.
 
 Ordem: o código antes da migration (o painel antigo não conhece o sinal). Ensaio na produção (transação desfeita): das 4 clínicas reais, as 2 que estavam Saudáveis passam para Atenção (0 pelo sistema, 2.197 e 511 pelo WhatsApp), as 2 Em risco continuam; conta comum recusada (42501). Corpo anterior em `supabase/operacao/rollback/`.
+
+## 59. O passo de régua só entra em régua da própria clínica (revisão de segurança de 10/12/2026; migration `20261210120000_passo_na_regua_da_mesma_clinica.sql`, ENSAIO OK em 92 ms; **aplicada na produção em 10/12/2026**, com o ok do dono, em 221 ms)
+
+`cadence` ganha `unique (id, clinic_id)` e `cadence_step` ganha a chave estrangeira `cadence_step_regua_da_mesma_clinica` (`cadence_id, clinic_id`), ao lado da antiga. Antes, a policy conferia só a clínica da linha e a chave só a régua: um administrador ou gestor que soubesse o id de uma régua de outra clínica gravava nela um passo que o planejador mandaria aos pacientes dela. Havia 0 passos assim. Agora o banco recusa (23503). Contexto no `docs/03`, seção 47.

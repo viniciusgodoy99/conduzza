@@ -2410,3 +2410,20 @@ Revisão das conversas que iam para a equipe sem precisar. Três decisões, o re
   - **Faxina:** o arquivo da agendada que não vai mais sair (excluída ou dispensada, inclusive pela retenção de 30 dias) é tirado do balde pelo motor (`limparArquivosDeAgendadas`, no máximo uma leitura a cada 10 minutos por instância); se a mensagem chegou a nascer, o arquivo é dela e fica.
   - **Limites desta versão (à vista, desabilitados, com a dica):** "Enviar agora" e "Agendar de novo" não valem para a agendada com arquivo; editar muda a hora e a legenda, não o arquivo.
 - **Saudável é conectada e respondendo pelo sistema** (decisão do dono: "se tiver só pelo whatsapp externo, deveria estar amarelo"). O Painel geral ganha o sinal `equipe_pelo_whatsapp` (Atenção, ícone `Smartphone`, "Equipe responde pelo WhatsApp"): aceso quando, em 30 dias, a equipe mandou mais mensagens direto pelo WhatsApp do que pelo sistema, pela mesma conta da coluna "Mensagens da equipe". A regra "mais do que" (e não "só") foi escolha da construção, para a clínica com 1 mensagem pelo sistema e centenas pelo WhatsApp não aparecer como Saudável; o dono pode trocar. A mensagem da IA e das automações não conta como "pelo sistema" aqui (a coluna conta a equipe).
+
+## 47. Revisão de segurança de 10/12/2026 (pedido do dono: "para que pessoas externas não consigam entrar no sistema"; a estrutura do super admin fica como está, por decisão dele)
+
+Dois revisores independentes, só leitura: a aplicação (rotas, Server Actions, webhooks, dependências, segredos em todo o histórico do git) e o banco de produção (RLS, policies, funções, privilégios, Storage, Realtime, com sonda sem login só de contagem). Os achados médios e altos foram conferidos de novo antes de chegar ao dono.
+
+**Resultado:** nenhum caminho para alguém de fora ler ou gravar conversa, foto, áudio ou documento de paciente. 100 tabelas, 100 com RLS; sem login, a sonda leu 0 linhas de todas as tabelas de paciente; as 73 funções `security definer` chamáveis conferem identidade e clínica; os 2 baldes são privados; nenhum segredo real em 550 commits do repositório público; webhooks com segredo em tempo constante e falha fechada.
+
+**Corrigido em 10/12/2026 (com o ok do dono):**
+- **Next.js 15.5.23 com falhas públicas** (queda do sistema sem login pelas Server Actions, GHSA-p3m5-59mp-jv5r; execução de código no otimizador de imagem, que provavelmente não vale na Vercel): atualizado para 15.5.29.
+- **Passo de régua pendurado na régua de outra clínica:** `docs/04`, seção 59.
+
+**Na lista, esperando decisão do dono (nenhum deixa ler dado de paciente):**
+- **Número de WhatsApp sem limite por clínica:** quem cria uma clínica pelo cadastro público pode abrir conexões no servidor uazapi até o teto dele. Proposta: clínica nova nasce com limite de 1 ou 2 números e a equipe Conduzza aumenta.
+- **Cadastro, "esqueci a senha" e convite sem CAPTCHA:** dá para disparar e-mails em massa e gastar a cota de envio. Proposta: CAPTCHA no Supabase Auth.
+- **45 contas de teste antigas** (`@teste.dev`) sem vínculo com clínica: não leem nada; vale apagar. O teste de navegador do super admin usa senha fixa que está no repositório público: trocar por senha aleatória.
+- **Reforços:** tirar os privilégios de tabela do visitante sem login (hoje só a RLS segura); cabeçalhos de segurança e cookie `Secure`; convite que só vale quando a pessoa aceita; limite por visitante nas rotas públicas de rastreio; `Claude outputs/` e `PROMPT_RESULTADOS.md` no `.gitignore`; `zod` e `undici` com aviso de consumo de memória.
+- **Fora do alcance da revisão (só no painel da Supabase e da Vercel):** senha mínima e proteção contra senha vazada, lista de endereços de retorno do Auth, variáveis do motor.

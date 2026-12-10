@@ -1994,11 +1994,15 @@ O administrador escolhe "Conversar com a equipe" e liga número na aba WhatsApp,
 
 **Não corrigido aqui, com o dono:** o bloqueio de horário na primeira mensagem (falta ver o texto barrado), o convênio "Unimed" contra "Unimed Natal" e o "Conversar com a equipe" preso para a conta normal.
 
-### [ ] Retorno ao marcar Compareceu, mensagem agendada com arquivo e a equipe que responde pelo WhatsApp `M` (pedidos das reuniões com o Victor, aprovados pelo dono em 10/12/2026; construídos em 10/12/2026; migrations `20261210100000` e `20261210110000` ensaiadas, **aguardando o ok do dono**)
+### [x] Retorno ao marcar Compareceu, mensagem agendada com arquivo e a equipe que responde pelo WhatsApp `M` (pedidos das reuniões com o Victor, aprovados pelo dono em 10/12/2026; migrations `20261210100000` e `20261210110000` **aplicadas e código publicado em 10/12/2026**, com o ok do dono)
 - **Retorno:** depois do Compareceu, a Agenda pergunta pelo retorno e abre o agendamento preenchido. Sem migration.
 - **Agendada com arquivo:** áudio gravado, foto, PDF ou vídeo no "Agendar mensagem", com legenda. Nesta versão, "Enviar agora" e "Agendar de novo" ficam desabilitados para a agendada com arquivo, e a lista mostra o tipo e o nome, sem tocar o áudio.
 - **Painel geral:** a clínica cuja equipe manda mais mensagens direto pelo WhatsApp do que pelo sistema fica em Atenção.
 - Detalhe no `docs/03`, seção 46, e no `docs/04`, seções 57 e 58.
+
+### [ ] Revisão de segurança de 10/12/2026 `M` (pedido do dono: "para que pessoas externas não consigam entrar no sistema"; duas correções feitas no mesmo dia, com o ok do dono; o resto espera decisão)
+- **Feito:** Next.js de 15.5.23 para 15.5.29 (falhas públicas) e a trava do passo de régua na própria clínica (migration `20261210120000`, aplicada).
+- **Espera o dono:** as demais correções da lista do `docs/03`, seção 47.
 
 ### [x] A frase da clínica sem exigir o "virtual" `P` (decisão do dono de 10/11/2026: "nao precisa disso"; migration `20261110120000`, aplicada e publicada em 10/11/2026)
 
