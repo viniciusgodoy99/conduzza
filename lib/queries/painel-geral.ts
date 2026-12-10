@@ -186,7 +186,11 @@ export type ChaveDoSinal =
   | "sem_numero_de_whatsapp"
   | "pedido_de_entrada_esperando"
   | "falhas_de_envio"
-  | "perto_do_teto_da_ia";
+  | "perto_do_teto_da_ia"
+  // Decisao do dono de 10/12/2026: Saudavel e conectada E respondendo pelo
+  // sistema. A equipe que, em 30 dias, mandou mais mensagens direto pelo
+  // WhatsApp do que pelo sistema fica em Atencao (migration 20261210110000).
+  | "equipe_pelo_whatsapp";
 
 /**
  * O nivel de cada sinal (o banco manda junto, e a leitura confere): os tres
@@ -204,6 +208,7 @@ export const NIVEL_DO_SINAL: Readonly<
   pedido_de_entrada_esperando: "atencao",
   falhas_de_envio: "atencao",
   perto_do_teto_da_ia: "atencao",
+  equipe_pelo_whatsapp: "atencao",
 };
 
 /** Um sinal de alerta aceso. */
@@ -214,7 +219,8 @@ export type SinalNoPainel = {
    * whatsapp_desconectado: os numeros sem conexao; pedido_de_entrada_
    * esperando: os pedidos ha mais de 2 dias; falhas_de_envio: as mensagens
    * com falha nos 7 dias; perto_do_teto_da_ia: o percentual do teto ja
-   * gasto nas 24 horas (100 ou mais, atingido). Nula nos outros.
+   * gasto nas 24 horas (100 ou mais, atingido); equipe_pelo_whatsapp: as
+   * mensagens da equipe direto pelo WhatsApp em 30 dias. Nula nos outros.
    */
   quantidade: number | null;
   /**

@@ -261,6 +261,15 @@ export function retornoDaMudancaDeSituacao(
 }
 
 /** A mudanca de situacao que o menu pede (o que mudarStatusAction recebe). */
+/** Depois do Compareceu gravado, a tela oferece marcar o retorno. */
+export function ofereceRetorno(
+  ok: boolean,
+  novoStatus: AppointmentStatus,
+  podeAgendar: boolean,
+): boolean {
+  return ok && novoStatus === "compareceu" && podeAgendar;
+}
+
 export type PedidoDeSituacao = {
   id: string;
   status_atual: AppointmentStatus;
@@ -491,6 +500,9 @@ export function AppointmentMenu({
   );
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const [dialogComparecer, setDialogComparecer] = useState(false);
+  // Pedido da clinica (reuniao de novembro de 2026): depois do Compareceu,
+  // a tela pergunta pelo retorno e abre o agendamento ja preenchido.
+  const [dialogRetorno, setDialogRetorno] = useState(false);
   const [bloqueioARemover, setBloqueioARemover] =
     useState<BloqueioDaAgenda | null>(null);
   const [menuAberto, setMenuAberto] = useState(false);
@@ -598,6 +610,9 @@ export function AppointmentMenu({
         await atualizarAgenda();
       }
       aoTerminar?.();
+      if (ofereceRetorno(ok, novoStatus, Boolean(contexto.abrirAgendamento))) {
+        setDialogRetorno(true);
+      }
     });
   };
 
@@ -1041,6 +1056,32 @@ export function AppointmentMenu({
           }
         />
       ) : null}
+
+      <Dialog open={dialogRetorno} onOpenChange={setDialogRetorno}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Marcar o retorno de {nome}?</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              className="h-10"
+              onClick={() => setDialogRetorno(false)}
+            >
+              Agora não
+            </Button>
+            <Button
+              className="h-10"
+              onClick={() => {
+                setDialogRetorno(false);
+                marcarNovaConsulta();
+              }}
+            >
+              Marcar retorno
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {bloqueioARemover ? (
         <ConfirmarRemocaoDoBloqueio

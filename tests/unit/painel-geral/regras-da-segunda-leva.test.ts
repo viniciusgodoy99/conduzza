@@ -35,10 +35,11 @@ import {
   TEXTOS_DO_PAINEL,
   type OrdemDaLista,
 } from "@/components/painel-geral/painel-geral";
-import type {
-  ClinicaNoPainel,
-  EventoDaConta,
-  SinalNoPainel,
+import {
+  saudeDosSinais,
+  type ClinicaNoPainel,
+  type EventoDaConta,
+  type SinalNoPainel,
 } from "@/lib/queries/painel-geral";
 
 // As regras da segunda leva do Painel geral (pedido do dono de 26/10/2026,
@@ -301,6 +302,13 @@ describe("sinais de alerta: o rótulo da linha e o que o banco contou", () => {
     expect(
       detalheDoSinal(sinal("perto_do_teto_da_ia", { quantidade: 120 }), FUSO),
     ).toContain("O agente para de responder");
+    // Decisao do dono de 10/12/2026: Saudavel e respondendo pelo sistema.
+    expect(
+      detalheDoSinal(sinal("equipe_pelo_whatsapp", { quantidade: 2197 }), FUSO),
+    ).toBe(
+      "Em 30 dias, a equipe mandou 2.197 mensagens direto pelo WhatsApp, mais do que pelo sistema.",
+    );
+    expect(saudeDosSinais([sinal("equipe_pelo_whatsapp")])).toBe("atencao");
   });
 });
 

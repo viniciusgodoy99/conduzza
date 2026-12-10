@@ -415,3 +415,17 @@ describe("menu da consulta: a pendente só aprova, recusa ou cancela", () => {
     expect(DICA_PENDENTE).not.toMatch(/[—–]/);
   });
 });
+
+// Pedido da clinica (reuniao de novembro de 2026): depois do Compareceu
+// gravado, a Agenda pergunta pelo retorno. So depois de gravar, so no
+// Compareceu e so na tela que abre o agendamento.
+describe("menu da consulta: o retorno depois do Compareceu", () => {
+  it("oferece só com o Compareceu gravado e na tela que agenda", async () => {
+    const { ofereceRetorno } =
+      await import("@/components/agenda/appointment-menu");
+    expect(ofereceRetorno(true, "compareceu", true)).toBe(true);
+    expect(ofereceRetorno(false, "compareceu", true)).toBe(false);
+    expect(ofereceRetorno(true, "faltou", true)).toBe(false);
+    expect(ofereceRetorno(true, "compareceu", false)).toBe(false);
+  });
+});

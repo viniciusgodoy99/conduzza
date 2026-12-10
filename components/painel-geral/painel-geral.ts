@@ -12,6 +12,7 @@ import {
   OctagonPause,
   PhoneOff,
   RadioTower,
+  Smartphone,
   Siren,
   Sprout,
   Watch,
@@ -274,6 +275,13 @@ export const SINAL_STATUS: Record<ChaveDoSinal, StatusDefinition> = {
     tone: "warning",
     icon: CircleAlert,
   },
+  // Decisao do dono de 10/12/2026: a equipe responde mais direto pelo
+  // WhatsApp do que pelo sistema.
+  equipe_pelo_whatsapp: {
+    label: "Equipe responde pelo WhatsApp",
+    tone: "warning",
+    icon: Smartphone,
+  },
 };
 
 /**
@@ -393,6 +401,10 @@ export function detalheDoSinal(
       return quantidade >= 100
         ? `${contagemNoPainel(quantidade)}% do teto diário gasto nas últimas 24 horas. O agente para de responder até o gasto mais antigo completar 24 horas.`
         : `${contagemNoPainel(quantidade)}% do teto diário gasto nas últimas 24 horas.`;
+    case "equipe_pelo_whatsapp":
+      return quantidade === 1
+        ? "Em 30 dias, a equipe mandou 1 mensagem direto pelo WhatsApp, mais do que pelo sistema."
+        : `Em 30 dias, a equipe mandou ${contagemNoPainel(quantidade)} mensagens direto pelo WhatsApp, mais do que pelo sistema.`;
   }
 }
 
@@ -774,7 +786,7 @@ export const TEXTOS_DO_PAINEL = {
   tetoPorDia: (teto: string) => `Teto de ${teto} por dia`,
   saudeTitulo: "Saúde da clínica",
   saudeRegra:
-    "Em risco: sem uso há 30 dias, WhatsApp desconectado ou conta suspensa. Atenção: qualquer outro sinal de alerta. Saudável: nenhum sinal.",
+    "Em risco: sem uso há 30 dias, WhatsApp desconectado ou conta suspensa. Atenção: qualquer outro sinal de alerta, como a equipe respondendo mais pelo WhatsApp do que pelo sistema. Saudável: nenhum sinal.",
   nenhumSinal: "Nenhum sinal de alerta.",
   sinaisDeAlerta: "Sinais de alerta",
   faixaDeSaude: "Saúde das clínicas",

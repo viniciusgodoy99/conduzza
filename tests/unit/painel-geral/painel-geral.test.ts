@@ -12,6 +12,7 @@ import {
   PhoneOff,
   RadioTower,
   Siren,
+  Smartphone,
   Sprout,
   TriangleAlert,
   Watch,
@@ -396,6 +397,12 @@ describe("status do painel em 3 camadas", () => {
         label: "Perto do teto de IA",
         tone: "warning",
         icon: CircleAlert,
+      },
+      // Decisao do dono de 10/12/2026.
+      equipe_pelo_whatsapp: {
+        label: "Equipe responde pelo WhatsApp",
+        tone: "warning",
+        icon: Smartphone,
       },
     });
     // O WhatsApp desconectado e o mesmo par do "Desconectado" da conexao.

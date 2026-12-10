@@ -1994,6 +1994,12 @@ O administrador escolhe "Conversar com a equipe" e liga número na aba WhatsApp,
 
 **Não corrigido aqui, com o dono:** o bloqueio de horário na primeira mensagem (falta ver o texto barrado), o convênio "Unimed" contra "Unimed Natal" e o "Conversar com a equipe" preso para a conta normal.
 
+### [ ] Retorno ao marcar Compareceu, mensagem agendada com arquivo e a equipe que responde pelo WhatsApp `M` (pedidos das reuniões com o Victor, aprovados pelo dono em 10/12/2026; construídos em 10/12/2026; migrations `20261210100000` e `20261210110000` ensaiadas, **aguardando o ok do dono**)
+- **Retorno:** depois do Compareceu, a Agenda pergunta pelo retorno e abre o agendamento preenchido. Sem migration.
+- **Agendada com arquivo:** áudio gravado, foto, PDF ou vídeo no "Agendar mensagem", com legenda. Nesta versão, "Enviar agora" e "Agendar de novo" ficam desabilitados para a agendada com arquivo, e a lista mostra o tipo e o nome, sem tocar o áudio.
+- **Painel geral:** a clínica cuja equipe manda mais mensagens direto pelo WhatsApp do que pelo sistema fica em Atenção.
+- Detalhe no `docs/03`, seção 46, e no `docs/04`, seções 57 e 58.
+
 ### [x] A frase da clínica sem exigir o "virtual" `P` (decisão do dono de 10/11/2026: "nao precisa disso"; migration `20261110120000`, aplicada e publicada em 10/11/2026)
 
 A frase de assistente virtual da aba Persona deixa de precisar dizer "assistente virtual" ou "inteligência artificial": só o tamanho (até 300), sem link e as regras do filtro, na tela, no servidor, no publicar, em cada resposta e no banco. Quem pergunta "você é um robô?" continua ouvindo que é a assistente virtual: a frase da clínica quando ela diz, senão a padrão. Detalhe no `docs/03`, seção 35, e no `docs/04`, seção 49.

@@ -5494,3 +5494,19 @@ Ensaio na produção (transação desfeita): 90 ms para criar e 110 ms para ler 
 | `impedir_vinculo_de_super_admin`, `proteger_papel_admin`, `impedir_auto_aprovacao` | Ganham a mesma exceção (trecho `[entrada pelo painel]`): a linha é da conta de quem chama, quem chama é super admin e a marca de transação `conduzza.entrada_pelo_painel` está ligada, o que só a função acima faz. Fora disso, iguais. |
 
 Ensaio na produção (transação desfeita): 67 ms; entra, repete sem erro, reentra depois de inativo, vê os contatos da clínica pela RLS; conta comum e anônimo recusados (42501), também com a marca ligada à mão (a RLS de `clinic_member` barra); sem a marca, o vínculo de super admin continua barrado (CZSA1).
+
+## 57. Mensagem agendada com arquivo (pedido da clínica, aprovado pelo dono em 10/12/2026; migration `20261210100000_mensagem_agendada_com_arquivo.sql`, ENSAIO OK em 111 ms; **ainda não aplicada na produção**)
+
+| Onde | O que muda |
+|---|---|
+| `mensagem_agendada.midia_tipo`, `midia_mime`, `midia_nome` | O arquivo que sai junto (`image`, `audio`, `ptt`, `video`, `document`; o nome só no documento). CHECK `midia_da_agendada`: as três nulas, ou tipo e mime preenchidos. O caminho não é gravado: é `midia-conversas/<clinic_id>/<id>`, e a mensagem do envio nasce com o mesmo id. |
+| CHECK `texto_enquanto_vale` | Aceita a agendada só com arquivo (áudio não tem legenda). |
+| `proteger_mensagem_agendada` | Com arquivo, o texto é a legenda (opcional, até 1024; "A legenda ficou longa demais."); a sessão não muda as três colunas (só o motor zera, depois de tirar o arquivo do balde). Trechos `[arquivo]`. |
+
+Ordem: a migration antes do código. Ensaio na produção (transação desfeita), com a sessão de uma atendente: só arquivo aceito; arquivo não muda pela sessão (42501); legenda de 1025 recusada, curta e nula aceitas; vazia e arquivo pela metade recusados; a excluída guarda as colunas até a faxina, e o motor zera. Corpo anterior em `supabase/operacao/rollback/`.
+
+## 58. O sinal `equipe_pelo_whatsapp` no Painel geral (decisão do dono de 10/12/2026; migration `20261210110000_painel_equipe_pelo_whatsapp.sql`, ENSAIO OK em 76 ms; **ainda não aplicada na produção**)
+
+`painel_cs_das_clinicas` ganha o oitavo sinal, `equipe_pelo_whatsapp` (nível `atencao`, `quantidade` = mensagens da equipe direto pelo WhatsApp em 30 dias): aceso quando `pelo_whatsapp > pelo_sistema`, lidos de `mensagens_da_equipe_no_painel()` (um lugar só para a conta). A saúde continua saindo de "tem sinal". Trechos `[equipe pelo whatsapp]`.
+
+Ordem: o código antes da migration (o painel antigo não conhece o sinal). Ensaio na produção (transação desfeita): das 4 clínicas reais, as 2 que estavam Saudáveis passam para Atenção (0 pelo sistema, 2.197 e 511 pelo WhatsApp), as 2 Em risco continuam; conta comum recusada (42501). Corpo anterior em `supabase/operacao/rollback/`.
