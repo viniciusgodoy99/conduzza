@@ -779,6 +779,8 @@ Não estava previsto e vai doer no mês 3 se ficar de fora. Com 9 a 15 tenants, 
 
 ### MÓDULO 13. INTEGRAÇÕES (V2)
 
+> **Desde 10/12/2026 (decisão do dono):** os dois primeiros sistemas são o **Conceive** e o **QuarkClinic**, antes dos da lista abaixo, e a integração usa só agenda e cadastro (nunca prontuário nem financeiro). A clínica conecta sozinha pela aba Integrações de Configurações. Em três levas: conectar e casar os cadastros; ler a agenda de lá; agendar por aqui. Detalhe no `docs/03`, seção 48.
+
 13.1. Feegow (primeiro, API pública documentada).
 13.2. Ninsaúde Apolo e Shosp (segundo, com ressalva de gating por plano no Shosp).
 13.3. Docplanner e Trinks (terceiro, exigem acordo).

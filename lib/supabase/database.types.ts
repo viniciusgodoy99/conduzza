@@ -3225,6 +3225,120 @@ export type Database = {
           },
         ]
       }
+      integracao_de_agenda: {
+        Row: {
+          clinic_id: string
+          conectada_por: string | null
+          created_at: string
+          identificacao: string | null
+          sistema: string
+          situacao: string
+          ultimo_erro: string | null
+          ultimo_teste_em: string | null
+          updated_at: string
+        }
+        Insert: {
+          clinic_id: string
+          conectada_por?: string | null
+          created_at?: string
+          identificacao?: string | null
+          sistema: string
+          situacao?: string
+          ultimo_erro?: string | null
+          ultimo_teste_em?: string | null
+          updated_at?: string
+        }
+        Update: {
+          clinic_id?: string
+          conectada_por?: string | null
+          created_at?: string
+          identificacao?: string | null
+          sistema?: string
+          situacao?: string
+          ultimo_erro?: string | null
+          ultimo_teste_em?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "integracao_de_agenda_clinic_id_fkey"
+            columns: ["clinic_id"]
+            isOneToOne: true
+            referencedRelation: "clinic"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      integracao_de_agenda_secret: {
+        Row: {
+          clinic_id: string
+          created_at: string
+          credenciais: NonNullable<Json>
+          updated_at: string
+        }
+        Insert: {
+          clinic_id: string
+          created_at?: string
+          credenciais: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          clinic_id?: string
+          created_at?: string
+          credenciais?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "integracao_de_agenda_secret_clinic_id_fkey"
+            columns: ["clinic_id"]
+            isOneToOne: true
+            referencedRelation: "integracao_de_agenda"
+            referencedColumns: ["clinic_id"]
+          },
+        ]
+      }
+      integracao_de_agenda_vinculo: {
+        Row: {
+          clinic_id: string
+          created_at: string
+          externo_id: string
+          externo_nome: string | null
+          id: string
+          local_id: string
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          clinic_id: string
+          created_at?: string
+          externo_id: string
+          externo_nome?: string | null
+          id?: string
+          local_id: string
+          tipo: string
+          updated_at?: string
+        }
+        Update: {
+          clinic_id?: string
+          created_at?: string
+          externo_id?: string
+          externo_nome?: string | null
+          id?: string
+          local_id?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "integracao_de_agenda_vinculo_clinic_id_fkey"
+            columns: ["clinic_id"]
+            isOneToOne: false
+            referencedRelation: "integracao_de_agenda"
+            referencedColumns: ["clinic_id"]
+          },
+        ]
+      }
       job_queue: {
         Row: {
           attempts: number

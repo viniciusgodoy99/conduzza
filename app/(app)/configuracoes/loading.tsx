@@ -22,6 +22,7 @@ const ABAS = [
   "w-40", // Etiquetas de conversa
   "w-36", // Mensagens padrão
   "w-40", // Anúncios e rastreio
+  "w-24", // Integrações
 ];
 
 function CabecalhoDeCartao({ largura }: { largura: string }) {

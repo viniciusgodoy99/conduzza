@@ -47,18 +47,20 @@ describe("esqueleto de Configurações", () => {
     const abas = abasDaTela();
     expect(abas).not.toContain("fluxo");
     // Em 17/11/2026 as tres abas de anuncios viraram uma: Anuncios e rastreio.
-    expect(abas).toHaveLength(7);
+    // Em 10/12/2026 entrou a de Integracoes (pedido do dono): 8.
+    expect(abas).toHaveLength(8);
     // A jornada agora e seguida direto pelas etiquetas.
     expect(abas.indexOf("etiquetas")).toBe(abas.indexOf("jornada") + 1);
   });
 
-  it("Anúncios e rastreio é a última aba, no lugar das três de anúncios e origem (17/11/2026)", () => {
+  it("Anúncios e rastreio vem depois das mensagens, no lugar das três de anúncios e origem (17/11/2026), e Integrações fecha a fileira (10/12/2026)", () => {
     const abas = abasDaTela();
-    expect(abas.at(-1)).toBe("rastreio");
+    expect(abas.at(-1)).toBe("integracoes");
+    expect(abas.indexOf("integracoes")).toBe(abas.indexOf("rastreio") + 1);
     expect(abas.indexOf("rastreio")).toBe(abas.indexOf("mensagens") + 1);
     for (const antiga of ["meta", "google", "origem"]) {
       expect(abas).not.toContain(antiga);
     }
-    expect(barrasDoEsqueleto()).toBe(7);
+    expect(barrasDoEsqueleto()).toBe(8);
   });
 });

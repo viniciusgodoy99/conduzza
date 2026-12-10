@@ -2000,6 +2000,12 @@ O administrador escolhe "Conversar com a equipe" e liga número na aba WhatsApp,
 - **Painel geral:** a clínica cuja equipe manda mais mensagens direto pelo WhatsApp do que pelo sistema fica em Atenção.
 - Detalhe no `docs/03`, seção 46, e no `docs/04`, seções 57 e 58.
 
+### [ ] Integração com o sistema de agenda: Conceive e QuarkClinic `G` (pedido do dono de 10/12/2026; primeira leva construída, migration `20261210130000` **aplicada e código publicado em 10/12/2026**, com o ok do dono; levas 2 e 3 a fazer)
+- **Leva 1 (no ar):** aba Integrações em Configurações (escolher o sistema, colar a credencial, testar, casar unidades, profissionais, procedimentos e convênios) e os dois clientes com todas as rotas de agenda e cadastro. Detalhe no `docs/03`, seção 48, e no `docs/04`, seção 60.
+- **Leva 2 (a fazer):** ler a agenda do sistema da clínica, para a confirmação, o lembrete e o pós-falta valerem sobre ela, e devolver a confirmação e o cancelamento.
+- **Leva 3 (a fazer):** a recepção e a IA agendam nos horários livres do sistema da clínica.
+- **Depende do Victor:** as credenciais de uma clínica de cada sistema, para o primeiro teste de verdade.
+
 ### [ ] Revisão de segurança de 10/12/2026 `M` (pedido do dono: "para que pessoas externas não consigam entrar no sistema"; duas correções feitas no mesmo dia, com o ok do dono; o resto espera decisão)
 - **Feito:** Next.js de 15.5.23 para 15.5.29 (falhas públicas) e a trava do passo de régua na própria clínica (migration `20261210120000`, aplicada).
 - **Espera o dono:** as demais correções da lista do `docs/03`, seção 47.

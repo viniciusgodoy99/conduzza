@@ -8,6 +8,7 @@ import {
   AnunciosERastreioTab,
   type DadosDaMeta,
 } from "@/components/configuracoes/anuncios-e-rastreio-tab";
+import { IntegracoesTab } from "@/components/configuracoes/integracoes-tab";
 import { ClinicaTab } from "@/components/configuracoes/clinica-tab";
 import { ErroDaAba } from "@/components/configuracoes/erro-da-aba";
 import { EtiquetasTab } from "@/components/configuracoes/etiquetas-tab";
@@ -84,6 +85,9 @@ const ABAS = [
   // (?aba=meta, ?aba=google e ?aba=origem) caem aqui, com o passo aberto. Com
   // ela, a fileira tem 7 abas (e o esqueleto de loading.tsx, 7 barras).
   ["rastreio", "Anúncios e rastreio"],
+  // Pedido do dono de 10/12/2026: o sistema de agenda da clinica
+  // (QuarkClinic ou Conceive). Com ela, 8 abas (e 8 barras no esqueleto).
+  ["integracoes", "Integrações"],
 ] as const;
 
 type AbaKey = (typeof ABAS)[number][0];
@@ -424,6 +428,10 @@ export function ConfiguracoesClient({
           passoDoEndereco={passoInicial}
           abaDoEndereco={abaInicial}
         />
+      </TabsContent>
+
+      <TabsContent value="integracoes" className="grid gap-4">
+        <IntegracoesTab dica={dica} />
       </TabsContent>
     </Tabs>
   );

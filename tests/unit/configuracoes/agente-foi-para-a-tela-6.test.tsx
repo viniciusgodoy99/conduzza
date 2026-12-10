@@ -137,7 +137,8 @@ describe("a fileira de Configurações sem a aba do agente", () => {
     for (const comAgente of [true, false, undefined]) {
       const rotulos = abas(tela(undefined, comAgente));
       expect(rotulos).not.toContain("Agente de IA");
-      expect(rotulos.at(-1)).toBe("Anúncios e rastreio");
+      // Desde 10/12/2026 a fileira fecha com Integracoes (pedido do dono).
+      expect(rotulos.slice(-2)).toEqual(["Anúncios e rastreio", "Integrações"]);
     }
   });
 

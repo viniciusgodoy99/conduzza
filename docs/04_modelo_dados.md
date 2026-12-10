@@ -5514,3 +5514,15 @@ Ordem: o código antes da migration (o painel antigo não conhece o sinal). Ensa
 ## 59. O passo de régua só entra em régua da própria clínica (revisão de segurança de 10/12/2026; migration `20261210120000_passo_na_regua_da_mesma_clinica.sql`, ENSAIO OK em 92 ms; **aplicada na produção em 10/12/2026**, com o ok do dono, em 221 ms)
 
 `cadence` ganha `unique (id, clinic_id)` e `cadence_step` ganha a chave estrangeira `cadence_step_regua_da_mesma_clinica` (`cadence_id, clinic_id`), ao lado da antiga. Antes, a policy conferia só a clínica da linha e a chave só a régua: um administrador ou gestor que soubesse o id de uma régua de outra clínica gravava nela um passo que o planejador mandaria aos pacientes dela. Havia 0 passos assim. Agora o banco recusa (23503). Contexto no `docs/03`, seção 47.
+
+## 60. Integração com o sistema de agenda (pedido do dono de 10/12/2026; migration `20261210130000_integracao_de_agenda.sql`, ENSAIO OK em 130 ms; **aplicada na produção em 10/12/2026**, com o ok do dono, em 261 ms; tipos tirados do gerador)
+
+Três tabelas novas; nenhuma existente muda. Arquitetura no `docs/03`, seção 48.
+
+| Tabela | O que guarda | Quem lê e quem grava |
+|---|---|---|
+| `integracao_de_agenda` | Uma linha por clínica: `sistema` (`quarkclinic` ou `conceive`), `situacao` do último teste (`conectada`, `com_erro`), `identificacao`, `ultimo_teste_em`, `ultimo_erro` (código curto) e `conectada_por`. Sem segredo. | Lê a gestão (admin e gestor). Só o servidor grava. |
+| `integracao_de_agenda_secret` | `credenciais` (jsonb): o token e as duas chaves do QuarkClinic, ou o usuário e a senha do Conceive. | RLS ligada e nenhuma policy: só a service role, como `whatsapp_account_secret` e `meta_ads_account_secret`. |
+| `integracao_de_agenda_vinculo` | O cadastro daqui casado com o de lá: `tipo` (`unidade`, `profissional`, `procedimento`, `convenio`), `local_id`, `externo_id`, `externo_nome`. Um por cadastro (`unique (clinic_id, tipo, local_id)`). | A gestão lê e grava. O gatilho `conferir_vinculo_da_integracao` recusa (23503) o cadastro que não é da clínica da linha. |
+
+Apagar a linha de `integracao_de_agenda` (desconectar ou trocar de sistema) leva a credencial e os vínculos junto (`on delete cascade`). Isolamento entre clínicas provado em `tests/rls/integracao-de-agenda.test.ts` (7 testes no banco real, em 10/12/2026): a gestão lê só a própria integração e os próprios vínculos, a recepção não lê, ninguém grava a integração pela sessão, a credencial não é lida nem pelo administrador, e o vínculo não entra na clínica de outro nem casa cadastro de outra clínica.
