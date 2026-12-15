@@ -250,7 +250,7 @@ export function Conectar({
                       [campo.nome]: evento.target.value,
                     }))
                   }
-                  autoComplete="off"
+                  autoComplete={campo.secreto ? "new-password" : "off"}
                   disabled={!podeGerenciar || conectando}
                   className={campo.secreto ? "font-mono" : undefined}
                 />

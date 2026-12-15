@@ -1588,7 +1588,15 @@ const contaMetaSchema = z.object({
     .trim()
     .regex(/^\d{5,20}$/)
     .nullable(),
-  test_event_code: z.string().trim().min(1).max(40).nullable(),
+  // O Chrome ja preencheu este campo com o e-mail do login: so letras,
+  // numeros, _ e - passam, para nada alem de um codigo ir a Meta.
+  test_event_code: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .nullable(),
   send_unmatched: z.boolean(),
   // O banco embarga qualquer valor aqui ate a decisao D6 (LGPD) do dono
   // (gatilho conferir_token_antes_de_ligar_envio); a tela ja explica.
@@ -1611,11 +1619,16 @@ export async function salvarContaMetaAction(
     const contaRecusada = parsed.error.issues.some(
       (issue) => issue.path[0] === "ad_account_id",
     );
+    const codigoRecusado = parsed.error.issues.some(
+      (issue) => issue.path[0] === "test_event_code",
+    );
     return {
       ok: false,
       error: contaRecusada
         ? MENSAGEM_DA_CONTA_DE_ANUNCIOS
-        : "Confira os campos: os identificadores da Meta são só números.",
+        : codigoRecusado
+          ? "Confira o código de evento de teste: são só letras e números, como TEST12345. Sem código, deixe em branco."
+          : "Confira os campos: os identificadores da Meta são só números.",
     };
   }
 

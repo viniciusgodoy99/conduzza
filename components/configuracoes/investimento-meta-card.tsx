@@ -471,7 +471,7 @@ export function InvestimentoMetaCard({
               aria-describedby={ajudaId}
               className="min-w-0 flex-1 font-mono"
               disabled={!podeGerenciar}
-              autoComplete="off"
+              autoComplete="new-password"
               spellCheck={false}
               data-1p-ignore=""
               data-lpignore="true"

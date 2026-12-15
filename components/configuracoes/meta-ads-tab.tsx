@@ -349,6 +349,7 @@ export function useCartoesDaMeta({
                 placeholder="TEST12345"
                 className="cz-num"
                 disabled={!podeGerenciar}
+                autoComplete="off"
               />
               <p className="text-[11px] text-text-secondary">
                 Só para testar. Apague depois de validar
@@ -423,7 +424,9 @@ export function useCartoesDaMeta({
               aria-label="Token da API de conversões"
               className="min-w-0 flex-1 font-mono"
               disabled={!podeGerenciar}
-              autoComplete="off"
+              // "off" o Chrome ignora em campo de senha e preenche o campo de
+              // texto de antes com o login salvo; "new-password" ele respeita.
+              autoComplete="new-password"
             />
             {podeGerenciar ? (
               botaoSalvarToken

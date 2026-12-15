@@ -815,6 +815,36 @@ describe("conta de anúncios salva como act_", () => {
     });
   });
 
+  it.each(["alguem@exemplo.com", "codigo de teste", "TEST 123"])(
+    "código de teste %s é recusado, sem gravar",
+    async (codigo) => {
+      const resultado = await salvarContaMetaAction({
+        ...entrada("123456789"),
+        test_event_code: codigo,
+      });
+      expect(resultado.ok).toBe(false);
+      expect(resultado).toMatchObject({
+        error: expect.stringContaining("código de evento de teste"),
+      });
+      expect(
+        registro.chamadas.some((c) => c.tabela === "meta_ads_account"),
+      ).toBe(false);
+    },
+  );
+
+  it("código de teste no formato da Meta é gravado", async () => {
+    const resultado = await salvarContaMetaAction({
+      ...entrada("123456789"),
+      test_event_code: " TEST12345 ",
+    });
+    expect(resultado.ok).toBe(true);
+    expect(
+      registro.chamadas.find(
+        (c) => c.tabela === "meta_ads_account" && c.op === "upsert",
+      )?.valores?.test_event_code,
+    ).toBe("TEST12345");
+  });
+
   it("quem não gerencia não salva a conta", async () => {
     registro.papel = "recepcao";
     const resultado = await salvarContaMetaAction(entrada("123456789"));

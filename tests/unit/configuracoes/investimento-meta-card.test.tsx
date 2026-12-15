@@ -213,7 +213,8 @@ describe("campo do token e botões", () => {
     const html = cartao();
     expect(html).toContain("Token de leitura de anúncios");
     expect(html).toMatch(/<input[^>]*type="password"[^>]*>/);
-    expect(html).toMatch(/<input[^>]*autoComplete="off"[^>]*>/i);
+    // "off" o Chrome ignora em campo de senha e preenche o login salvo.
+    expect(html).toMatch(/<input[^>]*autoComplete="new-password"[^>]*>/i);
     expect(html).toMatch(/<input[^>]*spellCheck="false"[^>]*>/i);
     expect(html).toMatch(/<input[^>]*value=""[^>]*>/);
     expect(html).not.toContain("Mostrar");
