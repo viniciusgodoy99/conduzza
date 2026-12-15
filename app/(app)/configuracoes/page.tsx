@@ -28,6 +28,7 @@ import {
 } from "@/components/whatsapp/numeros";
 import { getSessionContext } from "@/lib/auth/active-clinic";
 import { corDoNumero } from "@/lib/domain/cor-do-numero";
+import { ehRetornoDaMeta } from "@/lib/domain/conectar-com-a-meta";
 import { baseDosLinks } from "@/lib/domain/link-rastreado";
 import {
   can,
@@ -36,6 +37,7 @@ import {
   permissionHint,
 } from "@/lib/domain/permissions";
 import type { Role } from "@/lib/domain/permissions";
+import { appDaMetaConfigurado } from "@/lib/integrations/meta/app-da-plataforma";
 import { provedorDoAmbiente } from "@/lib/integrations/whatsapp/provider";
 import { motivosDaRecusaVigentes } from "@/lib/integrations/whatsapp/trava-celular";
 import {
@@ -180,7 +182,7 @@ async function convidadosQueAindaNaoEntraram(
 export default async function ConfiguracoesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ aba?: string; passo?: string }>;
+  searchParams: Promise<{ aba?: string; passo?: string; meta?: string }>;
 }) {
   const context = await getSessionContext();
   if (!context) {
@@ -191,7 +193,7 @@ export default async function ConfiguracoesPage({
     redirect("/inicio");
   }
 
-  const { aba, passo } = await searchParams;
+  const { aba, passo, meta: retornoDaMeta } = await searchParams;
   if (aba === "fluxo") {
     redirect("/automacoes?aba=fluxo");
   }
@@ -373,6 +375,7 @@ export default async function ConfiguracoesPage({
     tokenMetaResult,
     tokenDeLeituraResult,
     motivos,
+    conectarComAMetaDisponivel,
   ] = await Promise.all([
     fetchProfileNames(supabase, memberIds),
     admin.rpc("emails_da_equipe", { p_clinic_id: active.clinicId }),
@@ -392,6 +395,8 @@ export default async function ConfiguracoesPage({
       .not("insights_access_token", "is", null)
       .maybeSingle(),
     motivosDaRecusaVigentes(admin, active.clinicId, desconectadosParaOMotivo),
+    // O "Conectar com a Meta": so o "existe" do aplicativo da Conduzza.
+    appDaMetaConfigurado(),
   ]);
   const emailById = new Map(
     ((emailsResult.data ?? []) as { user_id: string; email: string }[]).map(
@@ -634,6 +639,12 @@ export default async function ConfiguracoesPage({
                 ),
                 timezone: active.timezone,
                 agoraMs: Date.now(),
+                conectar: {
+                  disponivel: conectarComAMetaDisponivel,
+                  retorno: ehRetornoDaMeta(retornoDaMeta)
+                    ? retornoDaMeta
+                    : null,
+                },
               }
         }
         comAgenteDeIa={comAgenteDeIa}

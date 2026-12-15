@@ -10,6 +10,7 @@ import {
   GoogleAdsTab,
   type DadosDoRastreio,
 } from "@/components/configuracoes/google-ads-tab";
+import { ConectarComAMeta } from "@/components/configuracoes/conectar-com-a-meta";
 import type { LeituraDoInvestimento } from "@/components/configuracoes/investimento-meta";
 import {
   useCartoesDaMeta,
@@ -22,6 +23,7 @@ import {
 } from "@/components/configuracoes/origem-dos-leads-tab";
 import { StatusChip } from "@/components/shared/status-chip";
 import { PASSO_DO_RASTREIO_STATUS } from "@/lib/design/status";
+import type { RetornoDaMeta } from "@/lib/domain/conectar-com-a-meta";
 import type { EtapaDaJornada } from "@/lib/domain/jornada";
 import { ONDE_ENCONTRAR } from "@/lib/domain/onde-encontrar";
 import {
@@ -48,6 +50,11 @@ export type DadosDaMeta = {
   leitura: LeituraDoInvestimento | null;
   timezone: string;
   agoraMs: number;
+  /**
+   * O "Conectar com a Meta": se o aplicativo da Conduzza ja esta cadastrado
+   * e como a volta da Meta terminou (do endereco). Ausente: botao desligado.
+   */
+  conectar?: { disponivel: boolean; retorno: RetornoDaMeta | null };
 };
 
 function Numero({ valor }: { valor: number }) {
@@ -152,6 +159,12 @@ export function AnunciosERastreioTab({
     envio: meta ? cartoes.envio : erroDaMeta,
     investimento: meta ? (
       <>
+        <ConectarComAMeta
+          disponivel={meta.conectar?.disponivel ?? false}
+          retorno={meta.conectar?.retorno ?? null}
+          podeGerenciar={podeGerenciar}
+          dica={dica}
+        />
         <OndeEncontro
           titulo="Onde encontro o token de leitura"
           ajuda={ONDE_ENCONTRAR.tokenDeLeitura}

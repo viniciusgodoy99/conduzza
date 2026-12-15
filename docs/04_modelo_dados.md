@@ -5526,3 +5526,15 @@ Três tabelas novas; nenhuma existente muda. Arquitetura no `docs/03`, seção 4
 | `integracao_de_agenda_vinculo` | O cadastro daqui casado com o de lá: `tipo` (`unidade`, `profissional`, `procedimento`, `convenio`), `local_id`, `externo_id`, `externo_nome`. Um por cadastro (`unique (clinic_id, tipo, local_id)`). | A gestão lê e grava. O gatilho `conferir_vinculo_da_integracao` recusa (23503) o cadastro que não é da clínica da linha. |
 
 Apagar a linha de `integracao_de_agenda` (desconectar ou trocar de sistema) leva a credencial e os vínculos junto (`on delete cascade`). Isolamento entre clínicas provado em `tests/rls/integracao-de-agenda.test.ts` (7 testes no banco real, em 10/12/2026): a gestão lê só a própria integração e os próprios vínculos, a recepção não lê, ninguém grava a integração pela sessão, a credencial não é lida nem pelo administrador, e o vínculo não entra na clínica de outro nem casa cadastro de outra clínica.
+
+## 61. O aplicativo da Conduzza na Meta (decisão do dono de 15/12/2026, "Conectar com a Meta"; migration `20261215100000_app_da_meta_da_plataforma.sql`, ENSAIO OK em 211 ms em 15/12/2026; **ainda não aplicada na produção: espera o ok do dono**)
+
+Uma tabela nova; nenhuma existente muda. Arquitetura no `docs/03`, seção 49.
+
+| Tabela | O que guarda | Quem lê e quem grava |
+|---|---|---|
+| `meta_app_da_plataforma` | **Uma linha só** (`id boolean` sempre verdadeiro, por CHECK): `app_id` e `login_config_id` (só dígitos, 5 a 32), `app_secret` (letras e números, 16 a 128), `atualizado_por`, `created_at`, `updated_at`. | RLS ligada, nenhuma policy e `revoke all` de `anon` e `authenticated`: só a service role, depois da guarda de super admin na Server Action. |
+
+**Exceção à regra do `clinic_id` (CLAUDE.md, 3.1), de propósito:** é configuração da plataforma, não dado de negócio de clínica, e não guarda dado de paciente. O token que cada clínica recebe ao conectar continua em `meta_ads_account_secret.insights_access_token`, com `clinic_id`, sem mudança.
+
+O número de uso único do login **não** tem tabela: fica num cookie httpOnly (`docs/03`, seção 49). Isolamento em `tests/rls/app-da-meta.test.ts` (o administrador de uma clínica e quem não entrou recebem 42501 ao ler e ao gravar; as tentativas usam `id = false`, para nunca tocar a linha de verdade da produção). Rollback: `drop table public.meta_app_da_plataforma;`.

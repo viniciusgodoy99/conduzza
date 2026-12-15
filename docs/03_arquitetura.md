@@ -66,7 +66,8 @@ lib/
 │   ├── meta/                     Graph da Meta: capi.ts (devolução de conversões), payload.ts,
 │   │                             insights.ts (leitura do investimento, Fase 4, e consulta do anúncio pelo id,
 │   │                             04/10/2026) e versao.ts (versão única da Graph); login.ts (login da Meta,
-│   │                             04/10/2026, ainda sem uso: é da F3, Conectar com a Meta)
+│   │                             04/10/2026) e app-da-plataforma.ts (o aplicativo da Conduzza),
+│   │                             usados pelo Conectar com a Meta desde 15/12/2026 (seção 49)
 │   ├── google/                   Google Ads (ads.ts, conta-de-servico.ts, oauth.ts, erros.ts, versao.ts),
 │   │                             04/10/2026, ainda sem uso: é da F2; a F1 (seção 13) não usa nada daqui
 │   ├── llm/                      cliente da OpenAI (openai.ts), verificador do CFM e classificador de entrada
@@ -2453,3 +2454,28 @@ Dois revisores independentes, só leitura: a aplicação (rotas, Server Actions,
 - **Conceive:** o formato de data dos filtros (mandamos `yyyy-MM-dd`); o que quer dizer cada número de `situacao` (só "aberto" está escrito; o resto vira "outra" com o original guardado); o prefixo do token (`Bearer`); o fuso de `dt_agendamento`; e o cadastro de paciente (a API exige sexo e nascimento).
 - **O que os sistemas não oferecem:** o Conceive **não confirma consulta** pela API e o cancelamento não leva motivo; **nenhum dos dois busca paciente por telefone** (o Conceive só por nome ou CPF; o QuarkClinic não busca), então pelo WhatsApp o caminho é agendar como paciente avulso, com nome e telefone, o que os dois aceitam.
 - **Dado que o Conceive devolve sem pedirmos:** a lista de profissionais vem com CPF, dados bancários e a senha do certificado digital, e o paciente vem com atestados. O cliente não lê nem guarda nada disso, mas o dado passa pela memória do servidor, e a documentação não dá como cortar. Recomendação ao dono: a clínica criar no Conceive um usuário só para a integração, com o menor acesso que o Conceive permitir.
+
+## 49. Conectar com a Meta: o aplicativo da Conduzza e o login (decisão do dono de 15/12/2026; banco no `docs/04`, seção 61)
+
+**Decisão do dono (15/12/2026): "Acho que é melhor assim".** Um aplicativo só, da Conduzza, lê o gasto dos anúncios de todas as clínicas, no lugar de cada clínica criar aplicativo e colar token. Revê o "não agora" de 16/11/2026. O que levou a ela, ao preencher a Salud Care: o token do Tintim serve só para conversões (não tem `ads_read`); o usuário do sistema da clínica não gera token sem um aplicativo no portfólio; e a Meta não deixou pôr `ads_read` no aplicativo com a empresa sem verificação. Por isso a verificação da empresa e a revisão do aplicativo são pré-requisito de verdade, não opção.
+
+**O caminho, de ponta a ponta:**
+
+1. **O botão** (`components/configuracoes/conectar-com-a-meta.tsx`, passo do investimento da aba Anúncios e rastreio). Só administrador e gestor. Sem o aplicativo cadastrado, aparece desabilitado, com dica.
+2. **A ida** (`iniciarConexaoComAMetaAction`, em `app/(app)/configuracoes/conectar-meta-actions.ts`): confere o papel, lê o aplicativo, sorteia um número de uso único (32 bytes) e o guarda, junto com a clínica, num cookie httpOnly (`cz_meta_login`, `Secure`, `SameSite=Lax`, válido 10 minutos e só no caminho da volta). Devolve o endereço do login da Meta (`montarUrlDoLogin`, com a configuração do login e o mesmo número).
+3. **A volta** (`app/api/meta/login/retorno/route.ts`): o número do endereço tem de ser o do cookie (comparação em tempo constante); a sessão tem de ser de administrador ou gestor **da mesma clínica** que começou; o código vira token servidor a servidor (`trocarCodigoPorToken`); o token é conferido (`conferirToken`: é do nosso aplicativo, válido, com `ads_read`) e **token com validade é recusado**, porque a leitura diária pararia sozinha. O cookie é apagado em toda resposta.
+4. **A conta de anúncios:** fica a já salva, se o token a alcança; senão a única que a Meta liberou; com mais de uma, a tela mostra a lista (`listarContasDaMetaAction`) e grava só uma conta que esteja nela (`escolherContaDaMetaAction`).
+5. **O token** é gravado pelo mesmo caminho do token colado (`salvarTokenDeLeituraMetaAction`, em `meta_ads_account_secret.insights_access_token`): tira a pausa, testa a leitura e pede a carga. Daqui em diante nada muda na leitura do investimento (seção da Fase 4).
+6. **O fim:** tudo termina num redirecionamento para `/configuracoes?aba=rastreio&passo=investimento&meta=<código>`, com um de 13 códigos fechados (`RETORNOS_DA_META`); a tela ignora qualquer outro valor.
+
+**O aplicativo (`lib/integrations/meta/app-da-plataforma.ts` e o cartão "Aplicativo da Meta" do Painel geral):** a identificação do aplicativo, a da configuração do login e a chave secreta ficam numa tabela de uma linha, lida só pela service role. Só o super admin grava (`salvarAppDaMetaAction`); a chave é só de escrita e nunca volta para a tela. O cartão mostra o endereço de retorno exato para cadastrar na Meta (`PUBLIC_APP_URL` + `/api/meta/login/retorno`). **Sem variável de ambiente** (decisão do dono de 17/11/2026), no lugar das três variáveis do desenho de 04/10.
+
+**O que nunca sai:** o código da Meta, o token e a chave do aplicativo não vão para o endereço, para log, para o retorno de Server Action nem para a auditoria. O log leva a clínica e o tipo do problema. A auditoria ganha `conectou_com_a_meta` e reusa `salvou_conta_meta`.
+
+**Desvios do desenho de 04/10/2026:** (1) o número de uso único fica no cookie httpOnly, não numa tabela `oauth_estado` (uma tabela a menos, e só o navegador que começou consegue terminar); (2) o campo de colar o token **continua à vista**, e não virou opção avançada, porque o botão só serve a todas as clínicas depois da revisão da Meta; (3) desconectar continua sendo "Remover o token" (não chamamos `revogarAcesso`).
+
+**Riscos e o que não foi conferido:**
+- **Nenhuma chamada de verdade à Meta foi feita.** O fluxo inteiro foi testado com dublês (`tests/unit/configuracoes/retorno-da-meta.test.ts`, 21 testes; `conectar-meta-actions.test.ts`, 29). A primeira conexão real depende do aplicativo cadastrado e pode pedir ajuste (nome de campo, tipo do token da configuração).
+- **Enquanto o aplicativo está em desenvolvimento na Meta**, o botão fica ligado para todas as clínicas assim que o super admin cadastra o aplicativo, mas só os Testadores do aplicativo conseguem autorizar. Quem não é Testador vê o aviso da própria Meta e não volta para o sistema. Hoje são 4 clínicas; não há chave por clínica.
+- **A chave secreta fica no banco em texto**, protegida por RLS sem policy e revoke, como os outros segredos (`meta_ads_account_secret`, `whatsapp_account_secret`). Quem tem a service role lê.
+- **Depende do dono, fora do sistema:** verificar a empresa da Conduzza na Meta, as páginas públicas (política de privacidade e exclusão de dados), a configuração do login, o piloto com Testador e a revisão do aplicativo (`ads_read` avançado). Passo a passo no `docs/05`, entrada "Origem e campanha do Google Ads".

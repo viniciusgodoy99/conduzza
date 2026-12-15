@@ -1,3 +1,6 @@
+import { headers } from "next/headers";
+
+import { AppDaMeta } from "@/components/painel-geral/app-da-meta";
 import { ErroDoPainel } from "@/components/painel-geral/erro-do-painel";
 import { FaixaDeSaude } from "@/components/painel-geral/faixa-de-saude";
 import { InterruptorGeral } from "@/components/painel-geral/interruptor-geral";
@@ -6,6 +9,12 @@ import { TEXTOS_DO_PAINEL } from "@/components/painel-geral/painel-geral";
 import { TotaisDoPainel } from "@/components/painel-geral/totais-do-painel";
 import { AvisoCelular } from "@/components/shared/aviso-celular";
 import { PageHeader } from "@/components/shared/page-header";
+import { getSessionContext } from "@/lib/auth/active-clinic";
+import { enderecoDeRetornoDaMeta } from "@/lib/domain/conectar-com-a-meta";
+import {
+  lerAppDaMetaParaOPainel,
+  origemPublicaDoSistema,
+} from "@/lib/integrations/meta/app-da-plataforma";
 import { fetchPainelGeral, type PainelGeral } from "@/lib/queries/painel-geral";
 import { createClient } from "@/lib/supabase/server";
 
@@ -44,10 +53,26 @@ async function lerInterruptor(
 
 export default async function PainelGeralPage() {
   const supabase = await createClient();
-  const [painel, interruptor] = await Promise.all([
+  const [painel, interruptor, contexto, cabecalhos] = await Promise.all([
     fetchPainelGeral(supabase).catch((): PainelGeral | null => null),
     lerInterruptor(supabase),
+    getSessionContext(),
+    headers(),
   ]);
+  // O aplicativo da Meta e lido pelo cliente de servico (a tabela nao tem
+  // policy), entao a guarda de super admin e conferida AQUI, alem do layout.
+  const appDaMeta = contexto?.isProductAdmin
+    ? await lerAppDaMetaParaOPainel()
+    : undefined;
+  const host = cabecalhos.get("host");
+  const origem = origemPublicaDoSistema(host ? `https://${host}` : null);
+  const cartaoDoAppDaMeta =
+    appDaMeta === undefined ? null : (
+      <AppDaMeta
+        app={appDaMeta}
+        enderecoDeRetorno={origem ? enderecoDeRetornoDaMeta(origem) : null}
+      />
+    );
 
   return (
     <div className="grid w-full grid-cols-[minmax(0,1fr)] content-start gap-4 p-4 md:p-6">
@@ -64,11 +89,13 @@ export default async function PainelGeralPage() {
             clinicas={painel.clinicas}
             agoraIso={painel.geradoEm}
           />
+          {cartaoDoAppDaMeta}
         </>
       ) : (
         <>
           <InterruptorGeral ligado={interruptor} />
           <ErroDoPainel />
+          {cartaoDoAppDaMeta}
         </>
       )}
     </div>

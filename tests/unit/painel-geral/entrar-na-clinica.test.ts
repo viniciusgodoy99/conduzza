@@ -15,6 +15,8 @@ const registro = vi.hoisted(() => ({
   destinos: [] as string[],
 }));
 
+// As ações do Painel geral importam o cliente de serviço (aplicativo da Meta).
+vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({

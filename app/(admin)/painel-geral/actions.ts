@@ -20,7 +20,12 @@ import {
   ACTIVE_CLINIC_COOKIE,
   getSessionContext,
 } from "@/lib/auth/active-clinic";
+import {
+  appDaMetaSchema,
+  TEXTOS_DO_APP_DA_META,
+} from "@/lib/domain/conectar-com-a-meta";
 import { log } from "@/lib/log";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 // Acoes do Painel geral (onda 1, decisao do dono de 20/10/2026): suspender e
@@ -484,4 +489,63 @@ function textoDaEntrada(
     return problema.message;
   }
   return TEXTOS_DO_PAINEL.dadosInvalidos;
+}
+
+
+/**
+ * O aplicativo da Conduzza na Meta (botao "Conectar com a Meta"): as duas
+ * identificacoes e a chave secreta. So o super admin. A tabela nao tem
+ * policy: a escrita vai pelo cliente de servico, DEPOIS da guarda. A chave e
+ * write-only: nula no pedido mantem a que esta salva, e ela nunca volta.
+ */
+export async function salvarAppDaMetaAction(
+  entrada: unknown,
+): Promise<ResultadoDoPainel> {
+  const recusa = await guarda();
+  if (recusa) {
+    return { ok: false, error: recusa.error };
+  }
+  const parsed = appDaMetaSchema.safeParse(entrada);
+  if (!parsed.success) {
+    return { ok: false, error: TEXTOS_DO_APP_DA_META.dadosInvalidos };
+  }
+  const context = await getSessionContext();
+  const admin = createAdminClient();
+  const { app_id, login_config_id, app_secret } = parsed.data;
+  const comum = {
+    app_id,
+    login_config_id,
+    atualizado_por: context?.userId ?? null,
+    updated_at: new Date().toISOString(),
+  };
+  let erro: { code?: string } | null = null;
+  if (app_secret) {
+    ({ error: erro } = await admin
+      .from("meta_app_da_plataforma")
+      .upsert({ id: true, ...comum, app_secret }, { onConflict: "id" }));
+  } else {
+    // Sem chave nova: so atualiza a linha que ja existe (a chave fica).
+    const { data, error } = await admin
+      .from("meta_app_da_plataforma")
+      .update(comum)
+      .eq("id", true)
+      .select("id");
+    erro = error;
+    if (!error && (data ?? []).length === 0) {
+      return { ok: false, error: TEXTOS_DO_APP_DA_META.faltaAChave };
+    }
+  }
+  if (erro) {
+    log.warn("meta_app_da_plataforma_nao_salvo", {
+      error_code: erro.code ?? null,
+    });
+    return { ok: false, error: TEXTOS_DO_APP_DA_META.naoSalvou };
+  }
+  log.info("meta_app_da_plataforma_salvo", {
+    user_id: context?.userId ?? null,
+    kind: app_secret ? "com_chave" : "sem_chave",
+  });
+  revalidarPainel();
+  revalidatePath("/configuracoes");
+  return { ok: true };
 }
